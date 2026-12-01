@@ -1,0 +1,14 @@
+{
+  "name": "cardiac-geometries-core",
+  "owner": { "name": "Henrik Finsberg" },
+  "metadata": {
+    "description": "Agent skills for cardiac-geometries-core, idealised cardiac meshes (LV and BiV ellipsoids, slabs, cylinders) written as gmsh files"
+  },
+  "plugins": [
+    {
+      "name": "cardiac-geometries-core",
+      "source": "./plugins/cardiac-geometries-core",
+      "description": "Generate idealised cardiac gmsh meshes with cardiac-geometries-core"
+    }
+  ]
+}
