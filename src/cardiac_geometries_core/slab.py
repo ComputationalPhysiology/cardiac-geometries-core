@@ -5,6 +5,7 @@ import numpy as np
 from . import utils
 
 
+@utils.gmsh_session
 def slab(
     mesh_name: str | Path = "",
     lx: float = 20.0,
@@ -39,15 +40,12 @@ def slab(
         Path to the mesh file
     """
     path = utils.handle_mesh_name(mesh_name=mesh_name)
-    # Initialize gmsh:
-    gmsh.initialize()
-
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
     gmsh.model.add("Slab")
     gmsh.option.setNumber("Mesh.Optimize", 1)
-    gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+    utils.enable_netgen_optimizer()
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", dx)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", dx)
 
@@ -100,10 +98,10 @@ def slab(
 
     gmsh.write(path.as_posix())
 
-    gmsh.finalize()
     return path
 
 
+@utils.gmsh_session
 def slab_in_bath(
     mesh_name: str | Path = "",
     lx: float = 1.0,
@@ -147,15 +145,12 @@ def slab_in_bath(
         Path to the mesh file
     """
     path = utils.handle_mesh_name(mesh_name=mesh_name)
-    # Initialize gmsh:
-    gmsh.initialize()
-
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
     gmsh.model.add("SlabInBath")
     gmsh.option.setNumber("Mesh.Optimize", 1)
-    gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+    utils.enable_netgen_optimizer()
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", dx)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", dx)
 
@@ -255,5 +250,4 @@ def slab_in_bath(
 
     gmsh.write(path.as_posix())
 
-    gmsh.finalize()
     return path
