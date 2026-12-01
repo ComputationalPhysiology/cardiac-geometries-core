@@ -1,5 +1,8 @@
 """The gmsh session handling, the fallback for a gmsh without Netgen, and the BiV's markers."""
 
+import os
+import sys
+
 import gmsh
 import numpy as np
 import pytest
@@ -48,11 +51,17 @@ def _read(path):
     return groups, nodes, types, triangles, tets
 
 
-@pytest.mark.parametrize("name", sorted(COARSE))
+# biv_ellipsoid doesn't optimize with Netgen, so it has nothing to warn about
+NETGEN_WARNS = sorted(set(COARSE) - {"biv_ellipsoid"})
+
+
+@pytest.mark.parametrize("name", NETGEN_WARNS)
 def test_without_netgen_warns_and_meshes(name, tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "has_netgen", lambda: False)
-    with pytest.warns(RuntimeWarning, match="without Netgen"):
+    with pytest.warns(RuntimeWarning, match="without Netgen") as record:
         path = getattr(cgc, name)(mesh_name=tmp_path / "mesh.msh", **COARSE[name])
+    # the warning points at the caller's code, not at the package
+    assert {w.filename for w in record if "without Netgen" in str(w.message)} == {__file__}
     assert not gmsh.isInitialized()
     _, nodes, types, _, _ = _read(path)
     assert len(nodes) > 1
@@ -110,6 +119,71 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         assert gmsh.model.getEntities(3) == [(3, 1)]
     finally:
         gmsh.finalize()
+
+
+def test_caller_model_with_the_same_name_is_kept(tmp_path):
+    """A caller's current model named like the generator's model ("Slab") stays current and
+    unchanged; before, the generator's model was left behind as the current model."""
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Verbosity", 0)
+        gmsh.model.add("Slab")
+        gmsh.model.occ.addBox(0, 0, 0, 1, 1, 1)
+        gmsh.model.occ.synchronize()
+        models = gmsh.model.list()
+
+        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0)
+        assert gmsh.model.list() == models
+        assert gmsh.model.getCurrent() == "Slab"
+        assert gmsh.model.getEntities(3) == [(3, 1)]
+        assert gmsh.model.occ.getEntities(3) == [(3, 1)]
+    finally:
+        gmsh.finalize()
+
+
+def test_caller_options_are_kept_and_not_used(tmp_path):
+    """The generator neither changes the caller's options nor uses them."""
+    standalone = _read(cgc.slab(mesh_name=tmp_path / "standalone.msh", dx=3.0))
+
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Verbosity", 3)
+        gmsh.option.setNumber("Mesh.ElementOrder", 2)
+        gmsh.option.setNumber("Mesh.MeshSizeFactor", 0.5)
+        names = [
+            "General.Verbosity",
+            "General.Terminal",
+            "Mesh.ElementOrder",
+            "Mesh.MeshSizeFactor",
+            "Mesh.MeshSizeMin",
+            "Mesh.MeshSizeMax",
+            "Mesh.Optimize",
+            "Mesh.OptimizeNetgen",
+        ]
+        before = {name: gmsh.option.getNumber(name) for name in names}
+
+        path = cgc.slab(mesh_name=tmp_path / "nested.msh", dx=3.0, verbose=False)
+        assert {name: gmsh.option.getNumber(name) for name in names} == before
+    finally:
+        gmsh.finalize()
+
+    nested = _read(path)
+    assert nested[2] == standalone[2]  # first order elements, as without the caller's options
+    assert len(nested[1]) == len(standalone[1])
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="counts /proc/self/fd")
+def test_temporary_mesh_name_closes_its_file():
+    def open_files():
+        return len(os.listdir("/proc/self/fd"))
+
+    before = open_files()
+    paths = [utils.handle_mesh_name() for _ in range(20)]
+    try:
+        assert open_files() == before
+    finally:
+        for path in paths:
+            path.unlink(missing_ok=True)
 
 
 BIV_DEFAULTS = {

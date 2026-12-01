@@ -8,21 +8,6 @@ from . import utils
 logger = logging.getLogger(__name__)
 
 
-def within_bounding_box(
-    box1: tuple[float, float, float, float, float, float],
-    box2: tuple[float, float, float, float, float, float],
-) -> bool:
-    """Check if box1 is within box2. Each box is defined by (xmin, ymin, zmin, xmax, ymax, zmax)."""
-    return (
-        box1[0] >= box2[0]
-        and box1[1] >= box2[1]
-        and box1[2] >= box2[2]
-        and box1[3] <= box2[3]
-        and box1[4] <= box2[4]
-        and box1[5] <= box2[5]
-    )
-
-
 def _points_on_surface(tag: int) -> list[tuple[float, float, float]]:
     """Points inside a surface (inside its trimming curves), on a grid in its parametric space."""
     lower, upper = gmsh.model.getParametrizationBounds(2, tag)
@@ -257,8 +242,6 @@ def biv_ellipsoid(
 
     # Set mesh options
     gmsh.option.setNumber("Mesh.Algorithm3D", 1)
-    # Before generate(3) this optimizes nothing; it is kept here so the meshes stay the same
-    utils.optimize_netgen()
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", char_length)
 
