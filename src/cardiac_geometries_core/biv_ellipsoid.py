@@ -1,7 +1,6 @@
 import logging
 import gmsh
 
-import math
 from pathlib import Path
 
 from . import utils
@@ -9,21 +8,62 @@ from . import utils
 logger = logging.getLogger(__name__)
 
 
-def within_bounding_box(
-    box1: tuple[float, float, float, float, float, float],
-    box2: tuple[float, float, float, float, float, float],
-) -> bool:
-    """Check if box1 is within box2. Each box is defined by (xmin, ymin, zmin, xmax, ymax, zmax)."""
-    return (
-        box1[0] >= box2[0]
-        and box1[1] >= box2[1]
-        and box1[2] >= box2[2]
-        and box1[3] <= box2[3]
-        and box1[4] <= box2[4]
-        and box1[5] <= box2[5]
-    )
+def _points_on_surface(tag: int) -> list[tuple[float, float, float]]:
+    """Points inside a surface (inside its trimming curves), on a grid in its parametric space."""
+    lower, upper = gmsh.model.getParametrizationBounds(2, tag)
+    for n in (5, 15, 45):
+        points = []
+        for i in range(1, n + 1):
+            for j in range(1, n + 1):
+                uv = [
+                    lower[0] + (upper[0] - lower[0]) * i / (n + 1),
+                    lower[1] + (upper[1] - lower[1]) * j / (n + 1),
+                ]
+                if gmsh.model.isInside(2, tag, uv, parametric=True):
+                    points.append(tuple(gmsh.model.getValue(2, tag, uv)))
+        if points:
+            return points
+    raise RuntimeError(f"Found no point inside surface {tag}")
 
 
+def _level(point, center, radii) -> float:
+    """The ellipsoid's level set: 1 on its surface, less than 1 inside it."""
+    return sum(((point[i] - center[i]) / radii[i]) ** 2 for i in range(3))
+
+
+def _classify_point(
+    point,
+    *,
+    base_cut_z,
+    length,
+    lv_center,
+    lv_r_inner,
+    lv_r_outer,
+    rv_center,
+    rv_r_inner,
+    rv_r_outer,
+    tol: float = 1e-2,
+) -> str:
+    """The BiV surface a point lies on: the base plane, or the closest of the four ellipsoids."""
+    if abs(point[2] - base_cut_z) <= 1e-6 * length:
+        return "BASE"
+    distance = {
+        "LV_ENDOCARDIUM": abs(_level(point, lv_center, lv_r_inner) - 1),
+        "RV_ENDOCARDIUM": abs(_level(point, rv_center, rv_r_inner) - 1),
+        "LV_OUTER": abs(_level(point, lv_center, lv_r_outer) - 1),
+        "RV_EPICARDIUM": abs(_level(point, rv_center, rv_r_outer) - 1),
+    }
+    category = min(distance, key=lambda k: distance[k])
+    if distance[category] > tol:
+        raise RuntimeError(f"Point {point} lies on none of the BiV surfaces")
+    if category == "LV_OUTER":
+        # The LV's outer surface inside the RV is the septum's RV side, outside it the LV epicardium
+        inside_rv = _level(point, rv_center, rv_r_outer) < 1
+        return "RV_ENDOCARDIUM" if inside_rv else "LV_EPICARDIUM"
+    return category
+
+
+@utils.gmsh_session
 def biv_ellipsoid(
     mesh_name: str | Path = "",
     char_length: float = 0.4,  # cm
@@ -87,8 +127,6 @@ def biv_ellipsoid(
         If mesh generation fails.
     """
     path = utils.handle_mesh_name(mesh_name=mesh_name)
-    # Initialize gmsh
-    gmsh.initialize()
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
     gmsh.model.add("biv")
@@ -118,11 +156,9 @@ def biv_ellipsoid(
     # --- 1. Create the Solid Outer Shell ---
     lv_outer = occ.addSphere(lv_center[0], lv_center[1], lv_center[2], 1)
     occ.dilate([(3, lv_outer)], *lv_center, *lv_r_outer)
-    lv_outer_bounding_box = occ.getBoundingBox(3, lv_outer)
 
     rv_outer = occ.addSphere(rv_center[0], rv_center[1], rv_center[2], 1)
     occ.dilate([(3, rv_outer)], *rv_center, *rv_r_outer)
-    rv_outer_bounding_box = occ.getBoundingBox(3, rv_outer)
 
     # Deep intersection fuse (very robust in OCC)
     outer_shell, _ = occ.fuse([(3, lv_outer)], [(3, rv_outer)], removeTool=True, removeObject=True)
@@ -130,11 +166,9 @@ def biv_ellipsoid(
     # --- 2. Create the Inner Cavities ---
     lv_inner = occ.addSphere(lv_center[0], lv_center[1], lv_center[2], 1)
     occ.dilate([(3, lv_inner)], *lv_center, *lv_r_inner)
-    lv_inner_bounding_box = occ.getBoundingBox(3, lv_inner)
 
     rv_inner = occ.addSphere(rv_center[0], rv_center[1], rv_center[2], 1)
     occ.dilate([(3, rv_inner)], *rv_center, *rv_r_inner)
-    rv_inner_bounding_box = occ.getBoundingBox(3, rv_inner)
 
     # To ensure the RV cavity doesn't carve into the LV wall (the septum),
     # we trim the RV cavity using an independent LV outer profile.
@@ -155,7 +189,11 @@ def biv_ellipsoid(
 
     occ.synchronize()
 
-    surfaces = gmsh.model.getEntities(dim=2)
+    # Only the surfaces that bound the myocardium are marked
+    boundary = {
+        tag for _, tag in gmsh.model.getBoundary(final_model, combined=True, oriented=False)
+    }
+    surfaces = [s for s in gmsh.model.getEntities(dim=2) if s[1] in boundary]
 
     labels: dict[str, list[int]] = {
         "LV_EPICARDIUM": [],
@@ -164,44 +202,30 @@ def biv_ellipsoid(
         "RV_ENDOCARDIUM": [],
         "BASE": [],
     }
+    length = max(*lv_r_outer, *rv_r_outer, abs(rv_offset_x))
 
     for s in surfaces:
-        if s[1] == 9:
-            # This is the final LV endocardial surface that we cut off
-            continue
-
-        center_of_mass = occ.getCenterOfMass(s[0], s[1])
-        bounding_box = occ.getBoundingBox(s[0], s[1])
-        logger.debug("\n ---------------------------- ")
-        logger.debug(s)
-        logger.debug(center_of_mass)
-        logger.debug(bounding_box)
-
-        if math.isclose(center_of_mass[2], base_cut_z):
-            logger.debug("  -> Base surface")
-            labels["BASE"].append(s[1])
-            continue
-
-        if within_bounding_box(bounding_box, lv_inner_bounding_box):
-            labels["LV_ENDOCARDIUM"].append(s[1])
-            logger.debug("  -> LV free wall endocardium")
-
-        elif within_bounding_box(bounding_box, rv_inner_bounding_box):
-            labels["RV_ENDOCARDIUM"].append(s[1])
-            logger.debug("  -> RV free wall endocardium")
-
-        elif within_bounding_box(bounding_box, lv_outer_bounding_box):
-            if center_of_mass[0] > rv_center[0]:
-                labels["RV_ENDOCARDIUM"].append(s[1])
-                logger.debug("  -> RV septal endocardium")
-            else:
-                labels["LV_EPICARDIUM"].append(s[1])
-                logger.debug("  -> LV epicardium")
-        elif within_bounding_box(bounding_box, rv_outer_bounding_box):
-            labels["RV_EPICARDIUM"].append(s[1])
-            logger.debug("  -> RV epicardium")
-        else:
-            raise RuntimeError("Surface does not fit any known category")
+        # Classify by the geometry each surface lies on, at points inside the (trimmed) surface
+        categories = {
+            _classify_point(
+                point,
+                base_cut_z=base_cut_z,
+                length=length,
+                lv_center=lv_center,
+                lv_r_inner=lv_r_inner,
+                lv_r_outer=lv_r_outer,
+                rv_center=rv_center,
+                rv_r_inner=rv_r_inner,
+                rv_r_outer=rv_r_outer,
+            )
+            for point in _points_on_surface(s[1])
+        }
+        logger.debug(f"Surface {s[1]} -> {categories}")
+        if len(categories) != 1:
+            raise RuntimeError(
+                f"Surface {s[1]} does not fit one known category (it matches {sorted(categories)})"
+            )
+        labels[categories.pop()].append(s[1])
 
     # Define Physical Groups for different surfaces
     epi = gmsh.model.addPhysicalGroup(2, labels["LV_EPICARDIUM"] + labels["RV_EPICARDIUM"])
@@ -218,7 +242,6 @@ def biv_ellipsoid(
 
     # Set mesh options
     gmsh.option.setNumber("Mesh.Algorithm3D", 1)
-    gmsh.model.mesh.optimize("Netgen")
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", char_length)
 
@@ -233,6 +256,4 @@ def biv_ellipsoid(
     #     logger.debug("Opening Gmsh GUI. Close window to exit.")
     #     gmsh.fltk.run()
 
-    # Final
-    gmsh.finalize()
     return path

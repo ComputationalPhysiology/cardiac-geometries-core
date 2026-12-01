@@ -1,3 +1,4 @@
+.devcontainer/devcontainer-lock.json
 *.xdmf
 *.h5
 *.msh

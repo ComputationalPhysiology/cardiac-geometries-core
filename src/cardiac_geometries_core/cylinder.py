@@ -10,6 +10,7 @@ from . import utils
 logger = logging.getLogger(__name__)
 
 
+@utils.gmsh_session
 def cylinder(
     mesh_name: str | Path = "",
     inner_radius: float = 10.0,
@@ -57,7 +58,7 @@ def cylinder(
         f"char_length={char_length}"
     )
 
-    gmsh.initialize()
+    gmsh.model.add("Cylinder")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
@@ -148,11 +149,10 @@ def cylinder(
 
     # Generate & optimize mesh
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.optimize("Netgen")
+    utils.optimize_netgen()
     utils.set_order(order)
 
     gmsh.write(path.as_posix())
-    gmsh.finalize()
 
     if verbose:
         logger.info(f"Closed cylindrical shell mesh generated and saved to {path.as_posix()}")
@@ -160,6 +160,7 @@ def cylinder(
     return path
 
 
+@utils.gmsh_session
 def cylinder_racetrack(
     mesh_name: str | Path = "cylinder_flat_sides.msh",
     inner_radius: float = 13.0,
@@ -205,7 +206,7 @@ def cylinder_racetrack(
 
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
-    gmsh.initialize()
+    gmsh.model.add("CylinderRacetrack")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
@@ -339,17 +340,17 @@ def cylinder_racetrack(
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", char_length)
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.optimize("Netgen")  # Optional: optimize mesh quality
+    utils.optimize_netgen()  # Optional: optimize mesh quality
     utils.set_order(order)
 
     # --- Save and Finalize ---
     gmsh.write(path.as_posix())
-    gmsh.finalize()
 
     logger.info(f"Racetrack cylindrical shell mesh generated and saved to {path.as_posix()}")
     return path
 
 
+@utils.gmsh_session
 def cylinder_D_shaped(
     mesh_name: str | Path = "cylinder-d-shaped.msh",
     inner_radius: float = 10.0,
@@ -411,7 +412,7 @@ def cylinder_D_shaped(
         f"roof_thickness={roof_thickness}, char_length={char_length}"
     )
 
-    gmsh.initialize()
+    gmsh.model.add("CylinderDShaped")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
@@ -552,11 +553,10 @@ def cylinder_D_shaped(
 
     # Generate & optimize mesh
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.optimize("Netgen")
+    utils.optimize_netgen()
     utils.set_order(order)
 
     gmsh.write(path.as_posix())
-    gmsh.finalize()
 
     if verbose:
         logger.info(f"D-shaped cylindrical shell mesh generated and saved to {path.as_posix()}")
@@ -726,6 +726,7 @@ def _build_profile(radius, flat_dist, r_fillet, cut_pos_x: bool = True, cut_neg_
     return gmsh.model.occ.addCurveLoop(loop_curves)
 
 
+@utils.gmsh_session
 def cylinder_cut(
     mesh_name: str | Path = "cylinder_cut.msh",
     mode: typing.Literal["racetrack", "d_shaped"] = "racetrack",
@@ -800,7 +801,7 @@ def cylinder_cut(
         logger.info(f"--- Generating {mode.title()} Cut Cylinder ---")
         logger.info(f"floor_thickness={floor_thickness}, roof_thickness={roof_thickness}")
 
-    gmsh.initialize()
+    gmsh.model.add("CylinderCut")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
@@ -912,12 +913,11 @@ def cylinder_cut(
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", char_length)
 
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.optimize("Netgen")
+    utils.optimize_netgen()
 
     utils.set_order(order)
 
     gmsh.write(path.as_posix())
-    gmsh.finalize()
 
     if verbose:
         logger.info(f"Generated {mode} mesh with caps: {path}")
@@ -925,6 +925,7 @@ def cylinder_cut(
     return path
 
 
+@utils.gmsh_session
 def cylinder_elliptical(
     mesh_name: str | Path = "",
     inner_radius_x: float = 10.0,
@@ -974,7 +975,7 @@ def cylinder_elliptical(
 
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
-    gmsh.initialize()
+    gmsh.model.add("CylinderElliptical")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
 
@@ -1087,12 +1088,11 @@ def cylinder_elliptical(
     gmsh.option.setNumber("Mesh.CharacteristicLengthMax", char_length)
 
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.optimize("Netgen")
+    utils.optimize_netgen()
 
     utils.set_order(order)
 
     gmsh.write(path.as_posix())
-    gmsh.finalize()
 
     logger.info(f"Elliptical shell mesh generated: {path.as_posix()}")
 

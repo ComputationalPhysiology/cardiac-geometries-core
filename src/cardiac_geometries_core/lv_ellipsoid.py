@@ -183,6 +183,7 @@ def lv_ellipsoid_flat_base(
     )
 
 
+@utils.gmsh_session
 def lv_ellipsoid(
     mesh_name: str | Path = "",
     r_short_endo=0.025,
@@ -234,12 +235,12 @@ def lv_ellipsoid(
 
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
-    gmsh.initialize()
+    gmsh.model.add("LV")
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
     gmsh.option.setNumber("Geometry.CopyMeshingMethod", 1)
     gmsh.option.setNumber("Mesh.Optimize", 1)
-    gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+    utils.enable_netgen_optimizer()
 
     def ellipsoid_point(mu, theta, r_long, r_short, psize):
         return gmsh.model.geo.addPoint(
@@ -353,10 +354,10 @@ def lv_ellipsoid(
 
     gmsh.write(path.as_posix())
 
-    gmsh.finalize()
     return path
 
 
+@utils.gmsh_session
 def lv_ellipsoid_2D(
     mesh_name: str | Path = "",
     r_short_endo: float = 7.0,
@@ -405,13 +406,14 @@ def lv_ellipsoid_2D(
     Path
         Path to the generated gmsh file
     """
-    print(psize_ref)
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
-    gmsh.initialize()
+    gmsh.model.add("LV2D")
+    if not verbose:
+        gmsh.option.setNumber("General.Verbosity", 0)
     gmsh.option.setNumber("Geometry.CopyMeshingMethod", 1)
     gmsh.option.setNumber("Mesh.Optimize", 1)
-    gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+    utils.enable_netgen_optimizer()
 
     def ellipsoid_point(mu, theta, r_long, r_short, psize):
         return gmsh.model.geo.addPoint(
@@ -499,5 +501,4 @@ def lv_ellipsoid_2D(
 
     gmsh.write(path.as_posix())
 
-    gmsh.finalize()
     return path

@@ -1,12 +1,143 @@
+import functools
+import os
+import sys
 import tempfile
+import types
+import typing
+import warnings
 from pathlib import Path
 
 import gmsh
+
+T = typing.TypeVar("T")
+
+
+def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
+    """Run a geometry function in a gmsh session, and clean up even if it fails.
+
+    If gmsh is not initialized, start it and finalize it afterwards, also when the
+    function raises (otherwise later calls in the same process build into the
+    half-built model). If the caller already has a gmsh session, leave it running
+    as it was: the function runs with gmsh's default options and builds into a new
+    model; afterwards that model is removed, the caller's current model is made
+    current again, and the caller's options are restored.
+    """
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        if not gmsh.isInitialized():
+            gmsh.initialize()
+            try:
+                return func(*args, **kwargs)
+            finally:
+                if gmsh.isInitialized():
+                    gmsh.finalize()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            options = _save_options(Path(tmp) / "caller.opt")
+            models = gmsh.model.list()
+            current = gmsh.model.getCurrent()
+            try:
+                return func(*args, **kwargs)
+            finally:
+                if gmsh.isInitialized():
+                    _remove_new_models(models, current)
+                    _restore_options(options)
+
+    return wrapper
+
+
+class _SavedOptions(typing.NamedTuple):
+    path: Path
+    verbosity: float
+
+
+def _save_options(path: Path) -> _SavedOptions:
+    """Save the session's options, then reset them to gmsh's defaults.
+
+    gmsh writes only the options that differ from their defaults, so restoring
+    them means resetting to the defaults and reading the file back. The settings
+    of the session itself (terminal output, what to do on errors) are kept, as
+    gmsh.initialize sets them.
+    """
+    verbosity = gmsh.option.getNumber("General.Verbosity")
+    terminal = gmsh.option.getNumber("General.Terminal")
+    abort_on_error = gmsh.option.getNumber("General.AbortOnError")
+    gmsh.write(path.as_posix())
+    gmsh.option.restoreDefaults()
+    gmsh.option.setNumber("General.Terminal", terminal)
+    gmsh.option.setNumber("General.AbortOnError", abort_on_error)
+    return _SavedOptions(path, verbosity)
+
+
+def _restore_options(saved: _SavedOptions) -> None:
+    gmsh.option.restoreDefaults()
+    gmsh.option.setNumber("General.Verbosity", 0)  # don't log reading the file
+    gmsh.merge(saved.path.as_posix())
+    gmsh.option.setNumber("General.Verbosity", saved.verbosity)
+
+
+def _remove_new_models(models: list[str], current: str) -> None:
+    """Remove the models added since `models` was listed, and make `current` current again.
+
+    gmsh adds new models at the end of its list and makes them current, and
+    allows several models with the same name, so the new models are found by
+    their number, not their name.
+    """
+    while len(gmsh.model.list()) > len(models):
+        gmsh.model.remove()
+    # remove() makes the last model current. With a unique name, setCurrent finds
+    # the caller's model; with several models of that name, gmsh can't tell them apart.
+    if gmsh.model.list().count(current) == 1:
+        gmsh.model.setCurrent(current)
+
+
+def has_netgen() -> bool:
+    """Whether the running gmsh is built with the Netgen optimizer (gmsh must be initialized)."""
+    return "Netgen" in gmsh.option.getString("General.BuildOptions").split()
+
+
+def _stacklevel_outside_package() -> int:
+    """The stacklevel that points a warning at the first caller outside this package."""
+    package = Path(__file__).parent
+    level = 1
+    frame: types.FrameType | None = sys._getframe(1)
+    while frame is not None and Path(frame.f_code.co_filename).parent == package:
+        frame = frame.f_back
+        level += 1
+    return level
+
+
+def _warn_no_netgen() -> None:
+    warnings.warn(
+        "This gmsh is built without Netgen, so the mesh is not optimized with Netgen: its element "
+        "quality may be lower, and it differs from the mesh a gmsh with Netgen makes. Check "
+        "gmsh.option.getString('General.BuildOptions') for Netgen.",
+        RuntimeWarning,
+        stacklevel=_stacklevel_outside_package(),
+    )
+
+
+def enable_netgen_optimizer() -> None:
+    """Turn on gmsh's Netgen optimization after 3D meshing, or warn if gmsh has no Netgen."""
+    if has_netgen():
+        gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+    else:
+        _warn_no_netgen()
+
+
+def optimize_netgen() -> None:
+    """Optimize the current mesh with Netgen, or warn if gmsh has no Netgen."""
+    if has_netgen():
+        gmsh.model.mesh.optimize("Netgen")
+    else:
+        _warn_no_netgen()
 
 
 def handle_mesh_name(mesh_name: str | Path = "") -> Path:
     if mesh_name == "":
         fd, mesh_name = tempfile.mkstemp(suffix=".msh")
+        os.close(fd)
     return Path(mesh_name).with_suffix(".msh")
 
 
