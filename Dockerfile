@@ -1,4 +1,4 @@
-from ubuntu:latest
+FROM ubuntu:24.04
 
 
 # Dependency versions
@@ -6,8 +6,11 @@ ARG GMSH_VERSION=4_15_2
 
 WORKDIR /tmp
 
-# Install python3 and pip and gmsh
+# Install python3, pip, and what building gmsh needs. The C/C++ compilers and
+# libc headers (build-essential) are listed explicitly, not left to come in as
+# recommends of other packages.
 RUN apt-get update && apt-get install -y \
+    build-essential \
     python3 \
     python3-pip \
     python3-venv \
