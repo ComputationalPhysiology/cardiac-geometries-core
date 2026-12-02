@@ -50,7 +50,12 @@ dolfinx container uses that gmsh.
 
 - Meshes differ between gmsh versions: the same call can give another number of elements and other
   node positions, so name the gmsh version with a mesh, and remake rather than mix meshes from two
-  versions in one study. The numbers in [meshes.md](meshes.md) are for gmsh 4.15.2.
+  versions in one study. The same gmsh can also give slightly different counts on another platform
+  (about 1% between Linux arm64 and x86_64). The numbers in [meshes.md](meshes.md) are for gmsh
+  4.15.2 on Linux arm64.
+- A gmsh built without Netgen makes meshes that are not optimized with Netgen: cardiac-geometries-core
+  1.7.0 and later warn and carry on, earlier versions raise ([gotchas.md](gotchas.md)). Look for
+  `Netgen` in `General.BuildOptions`; Debian's `python3-gmsh` leaves it out.
 - A gmsh built without OpenCASCADE cannot make the slabs, the BiV or the cylinders (they use gmsh's
   OpenCASCADE kernel); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
   packages and other distributions' builds vary in which features they include: check
@@ -58,7 +63,7 @@ dolfinx container uses that gmsh.
 - A gmsh with a graphical interface needs X11 and OpenGL libraries at run time even when no window
   opens. If `import gmsh` fails with a missing library such as `libGLU.so.1`, install the
   distribution's OpenGL and X libraries, or use conda or Docker.
-<!-- verified: gmsh 4.15.2 here (source build, dolfinx image): General.BuildOptions lists OpenCASCADE, Netgen, Fltk, OpenGL; ldd of libgmsh.so lists libGLU, libXrender, libXcursor, libXft, libXinerama, libfltk; the OpenCASCADE use per module from the source (occ calls in slab.py, biv_ellipsoid.py, cylinder.py; geo calls only in lv_ellipsoid.py). That meshes differ between versions is the maintainer's experience; not run here (one gmsh version available). The missing-library failure was not reproduced. -->
+<!-- verified: gmsh 4.15.2 here (source build, dolfinx image): General.BuildOptions lists OpenCASCADE, Netgen, Fltk, OpenGL; ldd of libgmsh.so lists libGLU, libXrender, libXcursor, libXft, libXinerama, libfltk; the OpenCASCADE use per module from the source (occ calls in slab.py, biv_ellipsoid.py, cylinder.py; geo calls only in lv_ellipsoid.py). That meshes differ between versions is the maintainer's experience. 2,808 vs 2,838 tets for the same lv_ellipsoid call with gmsh 4.15.2 on Linux arm64 and in the repository's CI on Linux x86_64. Debian's python3-gmsh 4.14.0 lists no Netgen. The missing-library failure was not reproduced. -->
 
 ## Checking the install
 

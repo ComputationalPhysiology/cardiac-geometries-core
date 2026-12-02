@@ -57,7 +57,7 @@ for making idealised cardiac meshes. It
 - writes a script or command with every dimension explicit, then checks the markers (that every
   boundary triangle has one), the bounding box, the element count and quality;
 - knows the common pitfalls (Python and `geo` defaults that differ and imply different units, the
-  long axis along x for the LV and z for the BiV, surfaces left unmarked for some BiV dimensions);
+  long axis along x for the LV and z for the BiV, surfaces a slab in a bath leaves unmarked);
 - never installs anything without asking.
 
 Describe what you want, for example

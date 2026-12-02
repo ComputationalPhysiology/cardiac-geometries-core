@@ -3,7 +3,9 @@
 ## Size and cost
 
 Measured with gmsh 4.15.2 on one core of an Apple silicon laptop (a Linux arm64 container); expect
-other times on other machines, and other counts with another gmsh version.
+other times on other machines, other counts with another gmsh version, and counts that differ by
+about 1% on another platform (Linux x86_64 gave 2,838 tets for the first row).
+<!-- verified: test_agent_skill.py::test_skill_mesh_numbers checks these counts to within 5% -->
 
 | Geometry | Size | Elements | Time |
 |---|---|---|---|
@@ -128,10 +130,10 @@ def check_mesh(path):
 check_mesh("results/lv.msh")  # the file to check
 ```
 
-- For `biv_ellipsoid(rv_offset_x=0.5)` it reports 208 of 3114 boundary triangles without a marker,
-  for `slab_in_bath` with its default margins 360 of 1448, and "the mesh is empty" for a cylinder
-  whose inner radius exceeds the outer. Check also that every marker you need is listed: with some
-  RV offsets the BiV has no `LV` at all.
+- For `slab_in_bath` with its default margins it reports 360 of 1448 boundary triangles without a
+  marker, and "the mesh is empty" for a cylinder whose inner radius exceeds the outer. Before
+  cardiac-geometries-core 1.7, `biv_ellipsoid(rv_offset_x=0.5)` gave 208 of 3114, and some RV offsets
+  left out the `LV` marker altogether: check also that every marker you need is listed.
 - Each marker's bounding box shows where it is: for the LV, `BASE` should lie in one plane, and
   `ENDOPT`/`EPIPT` at the apex.
 - "0 of N point out of the volume" means the marker's triangles all point into the wall, as for
@@ -141,7 +143,7 @@ check_mesh("results/lv.msh")  # the file to check
   20, y and z from -10 to 10 (to within the mesh: 9.994).
 - Count only the volume's boundary: in `slab_in_bath` with side margins the slab's faces (`X0`, ...)
   are interfaces inside the mesh and still marked.
-<!-- verified: the block run (gmsh 4.15.2) on lv_ellipsoid (0 of 382 ENDO out), biv_ellipsoid(rv_offset_x=0.5) (208 of 3114), lv_ellipsoid_flat_base(order=2) (0 of 1100, all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped, slab_in_bath(dx=0.05) (360 of 1448), lv_ellipsoid_2D, cylinder(inner_radius=20, outer_radius=15) (empty); 0.01-0.06 s each -->
+<!-- verified: the block run (gmsh 4.15.2) on lv_ellipsoid (0 of 382 ENDO out), biv_ellipsoid(rv_offset_x=0.5) (208 of 3114 with 1.6.0; 0 of 3114 with 1.7.0 and gmsh 4.14.0), lv_ellipsoid_flat_base(order=2) (0 of 1100, all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped, slab_in_bath(dx=0.05) (360 of 1448), lv_ellipsoid_2D, cylinder(inner_radius=20, outer_radius=15) (empty); 0.01-0.06 s each -->
 
 ## File formats and readers
 

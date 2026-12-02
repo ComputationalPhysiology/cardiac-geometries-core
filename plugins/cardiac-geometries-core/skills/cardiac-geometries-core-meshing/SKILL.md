@@ -30,8 +30,10 @@ Reference files (read when a step needs them):
 python -c "import importlib.metadata as m, gmsh; print(m.version('cardiac-geometries-core'), gmsh.__version__)"
 ```
 
-- The skill describes cardiac-geometries-core 1.6, the first release with `order` (higher-order
-  elements). 1.4 added `floor_thickness` and `roof_thickness` to the cylinders and renamed the BiV's
+- The skill describes cardiac-geometries-core 1.7. 1.7 lets the functions run inside your own gmsh
+  session, cleans up after a failed call, marks every BiV surface for any RV offset, and meshes
+  without Netgen (with a warning); [gotchas.md](gotchas.md) says what older versions do instead. 1.6
+  added `order` (higher-order elements). 1.4 added `floor_thickness` and `roof_thickness` to the cylinders and renamed the BiV's
   endocardial markers to `LV` and `RV` (they were `LV_ENDO` and `RV_ENDO`, with other default
   dimensions); 1.2 added `cylinder_elliptical`, 1.1 `cylinder_cut`. Check the installed version by
   the feature you need (`inspect.signature(cardiac_geometries_core.slab)` lists `order` or not).
@@ -129,8 +131,9 @@ geo lv-ellipsoid --r-short-endo 7 --r-short-epi 10 --r-long-endo 17 --r-long-epi
   (`python -c "import inspect, cardiac_geometries_core as c; print(inspect.signature(c.slab))"`, or
   `geo slab --help`); some docstrings give other defaults than the code ([gotchas.md](gotchas.md)).
 - Every function returns the path it wrote, always with the suffix `.msh`.
-- Call the functions outside your own gmsh session: each one starts and ends gmsh. If one raises,
-  call `gmsh.finalize()` before the next, or later calls fail ([gotchas.md](gotchas.md)).
+- From 1.7 the functions can be called inside your own gmsh session, which they leave as they
+  found it. With older versions call them outside it (each one starts and ends gmsh), and if one
+  raises, call `gmsh.finalize()` before the next, or later calls fail ([gotchas.md](gotchas.md)).
 - Under MPI, make the mesh on rank 0 only ([meshes.md](meshes.md)).
 
 ## Step 5: Check, then hand over
@@ -138,8 +141,8 @@ geo lv-ellipsoid --r-short-endo 7 --r-short-epi 10 --r-long-endo 17 --r-long-epi
 Before the user relies on the mesh, run the checks in [meshes.md](meshes.md) on the file:
 
 1. The markers are the ones you expect, all present, with their tags (the table in
-   [geometries.md](geometries.md)), and **every boundary triangle carries one**: the BiV and the slab
-   in a bath can leave surfaces unmarked, or a marker out, without a warning
+   [geometries.md](geometries.md)), and **every boundary triangle carries one**: the slab in a bath
+   (and, before 1.7, the BiV) can leave surfaces unmarked, or a marker out, without a warning
    ([gotchas.md](gotchas.md)).
 2. The bounding box and the apex and base positions match the dimensions and unit the user gave.
 3. The element count and the worst element quality (`minSICN`) are reasonable (a BiV's can drop to
@@ -172,7 +175,7 @@ about 8 times with each halving ([meshes.md](meshes.md)).
 - Say which way the long axis points: x for the LV ellipsoids (apex at -x for `lv_ellipsoid`, at
   +x for `lv_ellipsoid_flat_base`), z for the BiV and the cylinders.
 - Check that every boundary triangle is marked, and every marker present, before handing over a BiV
-  or a slab in a bath; keep the BiV's `rv_offset_x` at its default or larger.
+  or a slab in a bath; before 1.7, keep the BiV's `rv_offset_x` at its default or larger.
 - `ENDORING` and `EPIRING` are not the LV's base rings; surface triangles do not all point out of
   the volume.
 - Name the gmsh version with the mesh; the same call can give another mesh with another gmsh.

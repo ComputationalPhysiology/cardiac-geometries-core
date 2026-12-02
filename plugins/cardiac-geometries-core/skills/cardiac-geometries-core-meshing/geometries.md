@@ -67,9 +67,10 @@ axisymmetric model; its markers are points and curves ([the table](#markers)).
   (`lv_wall_thickness`, `rv_wall_thickness`) are subtracted from each radius for the cavity.
 - With the defaults (cm) the epicardial apex is at z = -4.5, the base at z = 1, and the BiV spans x
   from -2.2 to 4.2.
-- Keep `rv_offset_x` at its default or larger: smaller offsets leave the LV endocardium unmarked or
-  drop the `LV` marker altogether, and the element quality jumps with small changes of any argument
-  ([gotchas.md](gotchas.md)). Check every BiV ([meshes.md](meshes.md)).
+- Before 1.7, keep `rv_offset_x` at its default or larger: smaller offsets leave the LV
+  endocardium unmarked or drop the `LV` marker altogether. With any version the element quality
+  jumps with small changes of any argument ([gotchas.md](gotchas.md)). Check every BiV
+  ([meshes.md](meshes.md)).
 - The septum is the LV wall; the RV cavity is trimmed so it does not cut into it.
 
 ## Slabs

@@ -74,6 +74,7 @@ EXTERNAL_NAMES = {
     "field_data",
     "General.BuildOptions",
     "python-gmsh",
+    "python3-gmsh",
     "minSICN",
     "libGLU.so.1",
     "x86_64",
@@ -169,6 +170,39 @@ def _says(filename: str, number: str) -> None:
     quote more digits and so hide a changed number)."""
     text = " ".join(_without_comments(_read(filename)).split())  # a number may wrap a line
     assert number in text, f"{filename} should quote {number}"
+
+
+# The quoted counts are from one platform; the same gmsh gives counts about 1% off on another
+# (Linux arm64 and x86_64), so they are compared to within this fraction
+COUNT_TOLERANCE = 0.05
+
+
+def _close(measured: int, quoted: int) -> bool:
+    return abs(measured - quoted) <= COUNT_TOLERANCE * quoted
+
+
+def _count(cell: str) -> int:
+    return int(_group(r"([\d,]+)", cell).replace(",", ""))
+
+
+def _quoted_elements(geometry: str, size: str) -> int:
+    """The element count meshes.md's size table quotes for the row whose geometry cell starts with
+    `geometry` (empty geometry cells continue the row above) and whose size cell starts with
+    `size`."""
+    current = ""
+    for row in _table_rows(_read("meshes.md"), "| Geometry | Size |"):
+        current = row[0] or current
+        if current.startswith(geometry) and " ".join(row[1].split()).startswith(size):
+            return _count(row[2])
+    raise AssertionError(f"meshes.md's table has no row {geometry} / {size}")
+
+
+def _section(filename: str, heading: str) -> str:
+    """The prose of the section under the `## ` heading that starts with `heading`."""
+    text = _prose(_read(filename))
+    start = text.index("## " + heading)
+    end = text.find("\n## ", start + 1)
+    return " ".join(text[start : end if end >= 0 else None].split())
 
 
 def _quiet(func: Any, *args: Any, **kwargs: Any) -> Any:
@@ -611,11 +645,19 @@ def test_skill_geometry_numbers(tmp_path):
 
 
 def test_skill_behaviour_claims(tmp_path):
-    """Behaviour gotchas.md describes. When the package changes one of these, this fails: update
-    the skill for both the old and the new behaviour."""
+    """Behaviour gotchas.md describes for 1.7 and later. When the package changes one of these,
+    this fails: update the skill for both the old and the new behaviour."""
     gmsh.initialize()
-    _quiet(cardiac_geometries_core.slab, tmp_path / "a.msh", dx=3.0)
-    assert not gmsh.isInitialized(), "a geometry call no longer ends the caller's gmsh session"
+    try:
+        gmsh.option.setNumber("General.Verbosity", 0)
+        gmsh.model.add("mine")
+        models = gmsh.model.list()
+        _quiet(cardiac_geometries_core.slab, tmp_path / "a.msh", dx=3.0)
+        assert gmsh.isInitialized(), "a geometry call ends the caller's gmsh session again"
+        assert gmsh.model.list() == models and gmsh.model.getCurrent() == "mine"
+        assert gmsh.option.getNumber("General.Verbosity") == 0
+    finally:
+        gmsh.finalize()
 
     path = _quiet(cardiac_geometries_core.slab, tmp_path / "b.vtk", dx=3.0)
     assert path.suffix == ".msh"
@@ -631,19 +673,24 @@ def test_skill_behaviour_claims(tmp_path):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         cardiac_geometries_core.slab_in_bath(tmp_path / "d.msh", dx=0.05)
-    assert out.getvalue().count("\n") >= 10, "slab_in_bath no longer prints its surfaces"
+    lines = out.getvalue().count("\n")
+    assert lines >= 10, "slab_in_bath no longer prints its surfaces"
+    _says("gotchas.md", f"prints {lines} lines")
     assert ("y0", 3) in _markers("slab_in_bath"), "slab_in_bath's marker y0 was renamed"
 
-    with pytest.raises(RuntimeError):
-        _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "e.msh", base_cut_z=0.0)
+    # base_cut_z=0 raised before 1.7; it meshes now
+    _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "e.msh", base_cut_z=0.0)
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("meshing failed")
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(gmsh.model.mesh, "generate", fail)
+        with pytest.raises(RuntimeError, match="meshing failed"):
+            _quiet(cardiac_geometries_core.slab, tmp_path / "f.msh", dx=3.0)
+    assert not gmsh.isInitialized(), "a failed call leaves gmsh initialized again"
     lv = dict(r_short_endo=7.0, r_short_epi=10.0, r_long_endo=17.0, r_long_epi=20.0, psize_ref=3.0)
-    try:
-        assert gmsh.isInitialized(), "a failed call no longer leaves gmsh initialized"
-        with pytest.raises(Exception, match="closed loop"):
-            cardiac_geometries_core.lv_ellipsoid(tmp_path / "f.msh", **lv)
-    finally:
-        gmsh.finalize()
-    cardiac_geometries_core.lv_ellipsoid(tmp_path / "f.msh", **lv)
+    cardiac_geometries_core.lv_ellipsoid(tmp_path / "g.msh", **lv)
 
 
 def _outward(path: Path, name: str) -> tuple[int, int]:
@@ -693,8 +740,9 @@ def _group_x_range(path: Path, name: str) -> float:
 
 def test_skill_lv_and_biv_claims(tmp_path):
     """The LV's ring markers run along the ventricle, the surface triangles' orientation differs
-    between the two LV functions, and an RV offset just below the default drops the `LV` marker.
-    When the package changes one of these, this fails: update the skill."""
+    between the two LV functions, and an RV offset just below the default, which dropped the `LV`
+    marker before 1.7, now marks every surface. When the package changes one of these, this
+    fails: update the skill."""
     lv = dict(r_short_endo=7.0, r_short_epi=10.0, r_long_endo=17.0, r_long_epi=20.0)
     angled = cardiac_geometries_core.lv_ellipsoid(tmp_path / "a.msh", psize_ref=3.0, **lv)
     flat = cardiac_geometries_core.lv_ellipsoid_flat_base(tmp_path / "f.msh", **lv)
@@ -707,42 +755,54 @@ def test_skill_lv_and_biv_claims(tmp_path):
         _outward(cardiac_geometries_core.cylinder(tmp_path / "c.msh", verbose=False), "INSIDE")[0]
         == 0
     )
-    biv = _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "b.msh", rv_offset_x=0.99)
-    gmsh.initialize()
-    gmsh.open(str(biv))
-    names = {gmsh.model.getPhysicalName(d, t) for d, t in gmsh.model.getPhysicalGroups()}
-    gmsh.finalize()
-    assert "LV" not in names, "biv_ellipsoid(rv_offset_x=0.99) has an LV marker again"
+    for offset in (0.99, 0.5):
+        biv = _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "b.msh", rv_offset_x=offset)
+        gmsh.initialize()
+        gmsh.open(str(biv))
+        names = {gmsh.model.getPhysicalName(d, t) for d, t in gmsh.model.getPhysicalGroups()}
+        gmsh.finalize()
+        assert {"EPI", "BASE", "LV", "RV"} <= names, f"rv_offset_x={offset} drops a marker again"
+        assert _mesh_stats(biv)[1] == 0, f"rv_offset_x={offset} leaves triangles unmarked again"
 
 
 def test_skill_mesh_numbers(tmp_path):
-    """Element counts and unmarked boundary triangles meshes.md and gotchas.md quote. Meshes differ
-    between gmsh versions, so this runs only with the version the skill names."""
+    """Element counts meshes.md quotes, and the unmarked boundary triangles gotchas.md quotes for
+    slab_in_bath, to within COUNT_TOLERANCE. Meshes differ between gmsh versions, so this runs only
+    with the version the skill names."""
     quoted = _gmsh_version_quoted()
     if not gmsh.__version__.startswith(quoted):
         pytest.skip(f"the skill quotes gmsh {quoted}, this is gmsh {gmsh.__version__}")
-    lv = dict(r_short_endo=7.0, r_short_epi=10.0, r_long_endo=17.0, r_long_epi=20.0)
-    for psize in (3.0, 2.0, 1.0):
-        n, _ = _mesh_stats(
-            cardiac_geometries_core.lv_ellipsoid(tmp_path / "lv.msh", psize_ref=psize, **lv)
-        )
-        _says("meshes.md", f"{n:,}")
-    for dx in (1.0, 0.5):
-        n, _ = _mesh_stats(cardiac_geometries_core.slab(tmp_path / "slab.msh", dx=dx))
-        _says("meshes.md", f"{n:,}")
-    n, _ = _mesh_stats(cardiac_geometries_core.biv_ellipsoid(tmp_path / "biv.msh"))
-    _says("meshes.md", f"{n:,}")
+    bad = []
 
-    n, unmarked = _mesh_stats(
-        cardiac_geometries_core.biv_ellipsoid(tmp_path / "b.msh", rv_offset_x=0.5)
+    def check(geometry: str, size: str, path: Path) -> None:
+        n, _ = _mesh_stats(path)
+        expected = _quoted_elements(geometry, size)
+        if not _close(n, expected):
+            bad.append(f"{geometry} {size}: meshes.md quotes {expected:,} tets, made {n:,}")
+
+    lv = dict(r_short_endo=7.0, r_short_epi=10.0, r_long_endo=17.0, r_long_epi=20.0)
+    for psize in (3, 2, 1):
+        path = cardiac_geometries_core.lv_ellipsoid(tmp_path / "lv.msh", psize_ref=psize, **lv)
+        check("`lv_ellipsoid`, radii 7/10/17/20", f"`psize_ref` {psize}", path)
+    for dx in (1, 0.5):
+        path = _quiet(cardiac_geometries_core.slab, tmp_path / "slab.msh", dx=dx)
+        check("`slab` 20 × 7 × 3", f"`dx` {dx}", path)
+    path = _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "biv.msh")
+    check("`biv_ellipsoid`, defaults", "`char_length` 0.4", path)
+
+    path = _quiet(cardiac_geometries_core.slab_in_bath, tmp_path / "s.msh", dx=0.05)
+    _, unmarked = _mesh_stats(path)
+    boundary = _boundary_triangles(path)
+    section = _section("gotchas.md", "`slab_in_bath` with its Python defaults")
+    q_unmarked, q_boundary = (
+        int(x) for x in re.search(r"(\d+) of (\d+) boundary triangles", section).groups()
     )
-    boundary = _boundary_triangles(tmp_path / "b.msh")
-    _says("gotchas.md", f"{unmarked} of {boundary} boundary triangles")
-    _quiet(cardiac_geometries_core.slab_in_bath, tmp_path / "s.msh", dx=0.05)
-    _, unmarked = _mesh_stats(tmp_path / "s.msh")
-    _says(
-        "gotchas.md", f"{unmarked} of {_boundary_triangles(tmp_path / 's.msh')} boundary triangles"
-    )
+    if not (_close(unmarked, q_unmarked) and _close(boundary, q_boundary)):
+        bad.append(
+            f"slab_in_bath: gotchas.md quotes {q_unmarked} of {q_boundary} unmarked, "
+            f"made {unmarked} of {boundary}"
+        )
+    assert not bad, "\n".join(bad)
 
 
 def _boundary_triangles(path: Path) -> int:

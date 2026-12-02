@@ -1,7 +1,8 @@
 # Gotchas
 
 Each entry: what happens, why, what to do instead. The comment under each says what was run
-(cardiac-geometries-core 1.6.0, gmsh 4.15.2, Linux arm64).
+(cardiac-geometries-core 1.6.0, gmsh 4.15.2, Linux arm64, unless it says otherwise). Entries headed
+"Before 1.7" describe bugs that 1.7.0 fixed: they matter only with an older installed version.
 
 ## `geo` and Python give different meshes for the same command
 
@@ -45,42 +46,58 @@ to 0.0265.
 `mu_base_epi = -acos(b / r_long_epi)`, or use `lv_ellipsoid_flat_base`.
 <!-- verified: checks.py: BASE x in [0.02425, 0.02647] (Python defaults), [5, 5] (7/10/17/20), [5, 5.5] (r_long_epi 22) -->
 
-## A geometry call ends your own gmsh session
+## Before 1.7: a geometry call ends your own gmsh session
 
-**What happens:** after calling a function inside a script that has its own gmsh model open, that
-model is gone and the next gmsh call raises an exception.
-**Why:** every function calls `gmsh.initialize()` and `gmsh.finalize()`.
-**Do instead:** make the mesh first, then open the file in your own session (`gmsh.open`).
-<!-- verified: a gmsh.initialize() + addBox model, then cgc.slab: gmsh.isInitialized() == 0 afterwards and gmsh.model.list() raises; test_agent_skill.py::test_skill_behaviour_claims -->
+**What happens:** with 1.6 and earlier, after calling a function inside a script that has its own
+gmsh model open, that model is gone and the next gmsh call raises an exception.
+**Why:** every function called `gmsh.initialize()` and `gmsh.finalize()`. Since 1.7.0 a function
+called inside your session builds into a model of its own, removes it afterwards, and restores your
+current model and your gmsh options.
+**Do instead:** with an older version, make the mesh first, then open the file in your own session
+(`gmsh.open`).
+<!-- verified (1.6.0): a gmsh.initialize() + addBox model, then cgc.slab: gmsh.isInitialized() == 0 afterwards and gmsh.model.list() raises. (1.7.0, gmsh 4.14.0): gmsh stays initialized, the model list, the current model and the options are unchanged; test_agent_skill.py::test_skill_behaviour_claims -->
 
-## After a failed call, later calls fail too
+## Before 1.7: after a failed call, later calls fail too
 
-**What happens:** once a geometry call has raised (for example `biv_ellipsoid(base_cut_z=0)`), every
-later `lv_ellipsoid` call in the same Python process fails with "The 1D mesh seems not to be forming
-a closed loop", although its arguments are fine.
-**Why:** the failed call stops before `gmsh.finalize()`, so gmsh stays initialized with the
-half-built model, and `lv_ellipsoid` builds into that model (the slab, BiV and cylinder functions
-start a new model and are not affected).
-**Do instead:** call `gmsh.finalize()` after catching an error from a geometry function (or start a
-new process) before making the next mesh.
-<!-- verified: biv_ellipsoid(base_cut_z=0) -> RuntimeError, gmsh.isInitialized() == 1; lv_ellipsoid (7/10/17/20) then fails twice with "closed loop"; slab and lv_ellipsoid_flat_base still worked; after gmsh.finalize() it works; test_agent_skill.py::test_skill_behaviour_claims -->
+**What happens:** with 1.6 and earlier, once a geometry call has raised (for example
+`biv_ellipsoid(base_cut_z=0)`), every later `lv_ellipsoid` call in the same Python process fails
+with "The 1D mesh seems not to be forming a closed loop", although its arguments are fine.
+**Why:** the failed call stopped before `gmsh.finalize()`, so gmsh stayed initialized with the
+half-built model, and `lv_ellipsoid` built into that model. Since 1.7.0 a function finalizes gmsh
+(or, in your own session, removes its model) also when it raises.
+**Do instead:** with an older version, call `gmsh.finalize()` after catching an error from a
+geometry function (or start a new process) before making the next mesh.
+<!-- verified (1.6.0): biv_ellipsoid(base_cut_z=0) -> RuntimeError, gmsh.isInitialized() == 1; lv_ellipsoid (7/10/17/20) then fails twice with "closed loop"; after gmsh.finalize() it works. (1.7.0, gmsh 4.14.0): a failed slab call leaves gmsh finalized and lv_ellipsoid works; test_agent_skill.py::test_skill_behaviour_claims -->
 
-## Unmarked boundary, or no `LV` marker, in the BiV
+## Before 1.7: unmarked boundary, or no `LV` marker, in the BiV
 
-**What happens:** moving the RV towards the LV leaves surfaces without a marker, without a warning.
-With the cm defaults, `rv_offset_x` 0.99, 0.95 and 0.8 leave the whole LV endocardium unmarked
-(752 triangles, and the file has no `LV` marker at all); 0.9, 0.7 and 0.5 leave part of it
-(`biv_ellipsoid(rv_offset_x=0.5)`: 208 of 3114 boundary triangles); 0.6, 1.0, 1.1 and 1.2 are fine.
-`base_cut_z=0` raises `RuntimeError: Surface does not fit any known category`.
-**Why:** the function sorts the surfaces by bounding boxes and skips the surface with gmsh tag 9,
-which is the right one to skip only for some dimensions.
-**Do instead:** keep `rv_offset_x` at the default or larger (in the default's proportion to the
-radii), and after any change of the BiV's dimensions run the check in [meshes.md](meshes.md): every
-boundary triangle marked, and all of `EPI`, `BASE`, `LV`, `RV` present. Changing the walls
-(`lv_wall_thickness` 0.8, `rv_wall_thickness` 0.3), `base_cut_z` 2, or scaling everything by 10
-(mm) kept every triangle marked; a user who needs the RV closer than that needs another geometry
-(cardiac-geometriesx, or their own gmsh script).
-<!-- verified: biv sweeps (gmsh 4.15.2): rv_offset_x 1.2/1.1/1.0/0.6 -> 0 unmarked; 0.99/0.95/0.8 -> 752 unmarked, groups BASE EPI RV only; 0.9 -> 252, 0.7 -> 232, 0.5 -> 208 of 3114; base_cut_z 2, lv_wall 0.8, rv_wall 0.3, x10 scaling -> 0 unmarked; base_cut_z 0 -> RuntimeError; scenario run 3 found the same in mm (every offset below 10 mm failed); test_agent_skill.py::test_skill_mesh_numbers and test_skill_behaviour_claims -->
+**What happens:** with 1.6 and earlier, moving the RV towards the LV leaves surfaces without a
+marker, without a warning. With the cm defaults, `rv_offset_x` 0.99, 0.95 and 0.8 leave the whole
+LV endocardium unmarked (752 triangles, and the file has no `LV` marker at all); 0.9, 0.7 and 0.5
+leave part of it (`biv_ellipsoid(rv_offset_x=0.5)`: 208 of 3114 boundary triangles). `base_cut_z=0`
+raises `RuntimeError: Surface does not fit any known category`.
+**Why:** the function sorted the surfaces by bounding boxes and skipped the surface with gmsh tag 9,
+which is the right one to skip only for some dimensions. Since 1.7.0 it sorts each surface by the
+ellipsoid it lies on, and every offset above (and `base_cut_z=0`) marks every boundary triangle
+with all of `EPI`, `BASE`, `LV`, `RV` present.
+**Do instead:** with an older version, keep `rv_offset_x` at the default (1.0) or larger, in the
+default's proportion to the radii. With any version, run the check in [meshes.md](meshes.md) after
+a change of the BiV's dimensions: every boundary triangle marked, and all four surface markers
+present.
+<!-- verified (1.6.0, gmsh 4.15.2): rv_offset_x 1.2/1.1/1.0/0.6 -> 0 unmarked; 0.99/0.95/0.8 -> 752 unmarked, groups BASE EPI RV only; 0.9 -> 252, 0.7 -> 232, 0.5 -> 208 of 3114; base_cut_z 0 -> RuntimeError. (1.7.0, gmsh 4.14.0): rv_offset_x 0.5/0.6/0.7/0.8/0.9/0.95/0.99/1.0/1.2 and base_cut_z 0 -> 0 unmarked, all of BASE EPI LV RV; test_agent_skill.py::test_skill_lv_and_biv_claims, test_robustness.py::test_biv_marks_every_surface_correctly -->
+
+## A gmsh without Netgen
+
+**What happens:** with 1.7.0 and later, every function except `biv_ellipsoid` warns
+(`RuntimeWarning: This gmsh is built without Netgen ...`) and makes a mesh that differs from the
+one a gmsh with Netgen makes. With 1.6 and earlier, `lv_ellipsoid`, `lv_ellipsoid_2D`, `slab` and
+`slab_in_bath` raise `Netgen optimizer is not compiled in this version of Gmsh` instead.
+**Why:** the functions optimize the mesh with gmsh's Netgen optimizer, which some gmsh builds
+(Debian's `python3-gmsh` package, for one) leave out.
+**Do instead:** check `General.BuildOptions` for `Netgen` ([install.md](install.md)); the x86_64
+PyPI wheel and the gmsh in the dolfinx images have it. A mesh made without it is usable, but name the build
+with it, as its element counts differ.
+<!-- verified (gmsh 4.14.0, Debian's python3-gmsh, no Netgen): Mesh.OptimizeNetgen = 1 then generate(3) -> "Netgen optimizer is not compiled in this version of Gmsh"; 1.7.0 warns, test_robustness.py::test_without_netgen_warns_and_meshes; the build options of the x86_64 PyPI wheel of gmsh 4.15.2 list Netgen, and install.md's dolfinx image lists it -->
 
 ## The BiV's element quality jumps with small changes
 
@@ -186,12 +203,15 @@ the text, while the defaults are 10 and 17.
 ## Meshes differ between gmsh versions and builds
 
 **What happens:** the same call gives another mesh (number of elements, node positions) with
-another gmsh, and a gmsh without OpenCASCADE cannot make the slabs, the BiV or the cylinders.
-**Why:** gmsh's meshing algorithms change between versions; the slabs, BiV and cylinders use its
-OpenCASCADE kernel, which some builds leave out.
+another gmsh, or with the same gmsh on another platform: `lv_ellipsoid` (7/10/17/20, `psize_ref`
+3) gave 2,808 tetrahedra with gmsh 4.15.2 on Linux arm64 and 2,838 on Linux x86_64. A gmsh
+without OpenCASCADE cannot make the slabs, the BiV or the cylinders.
+**Why:** gmsh's meshing algorithms change between versions, and floating-point results differ
+between processors; the slabs, BiV and cylinders use gmsh's OpenCASCADE kernel, which some builds
+leave out.
 **Do instead:** name the gmsh version with the mesh, remake all meshes of a study with one gmsh,
 and check `General.BuildOptions` for `OpenCASCADE` ([install.md](install.md)).
-<!-- verified: the OpenCASCADE use per function from the source; the build options of this gmsh. That meshes differ between versions is the maintainer's experience; not run here (one gmsh version available) -->
+<!-- verified: the OpenCASCADE use per function from the source; the build options of this gmsh; 2,808 tets on Linux arm64 (source build) and 2,838 in the repository's CI on Linux x86_64, both gmsh 4.15.2. That meshes differ between versions is the maintainer's experience -->
 
 ## No PyPI gmsh on Linux ARM
 
