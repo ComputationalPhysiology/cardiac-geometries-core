@@ -1,0 +1,177 @@
+# The geometries
+
+Every function takes `mesh_name` first, writes a gmsh `.msh` file and returns its path. There are no
+units: each length is in whatever unit the user's solver uses, and the defaults suggest different
+units for different functions (below). All take `order` (1 or higher; 1.6 and later).
+
+| Function | Shape | Long axis, apex, base | Defaults look like | Mesh size |
+|---|---|---|---|---|
+| `lv_ellipsoid` | LV, truncated ellipsoid, base cut by angles | x; apex at -x, base towards +x | metres (`r_long_epi` 0.097) | `psize_ref` (half of it at the apex) |
+| `lv_ellipsoid_flat_base` | LV, ellipsoid cut by a plane | x; apex at +x, base at x = `quota_base` | mm (`r_long_epi` 20) | `psize` / `ndiv` |
+| `prolate_lv_ellipsoid` | `lv_ellipsoid` in prolate spheroidal coordinates | as `lv_ellipsoid` | dimensionless (`a` 2) | `psize_ref` |
+| `prolate_lv_ellipsoid_flat_base` | `lv_ellipsoid_flat_base` in prolate spheroidal coordinates | as `lv_ellipsoid_flat_base` | mm (`a` 25) | `psize` / `ndiv` |
+| `create_benchmark_geometry_land15` | `lv_ellipsoid_flat_base` with its defaults | as `lv_ellipsoid_flat_base` | mm | none (only `order`) |
+| `lv_ellipsoid_2D` | half cross-section of `lv_ellipsoid`, triangles | x, in the plane z = 0, y ≤ 0 | mm | `psize_ref` |
+| `biv_ellipsoid` | two fused ellipsoids, truncated | z; apex at -z, base at z = `base_cut_z` | cm | `char_length` |
+| `slab` | box from the origin to (`lx`, `ly`, `lz`) | none | mm (20 × 7 × 3) | `dx` |
+| `slab_in_bath` | the slab inside a larger box | none | no clear unit (1 × 0.01 × 0.5, `dx` 0.001) | `dx` |
+| `cylinder` | thick circular cylinder | z, from 0 to `height` | mm | `char_length` |
+| `cylinder_elliptical` | thick elliptical cylinder | z | mm | `char_length` |
+| `cylinder_racetrack` | two flat sides | z | mm | `char_length` |
+| `cylinder_D_shaped` | one flat side (at +x) | z | mm | `char_length` |
+| `cylinder_cut` | racetrack or D-shaped, rounded corners | z | mm | `char_length` |
+
+The sizes are gmsh's target element size at points of the geometry (`psize_ref`, `psize`) or
+everywhere (`dx`, `char_length`, which set both gmsh's minimum and maximum size). Halving one gives
+about 6–7 times the elements ([meshes.md](meshes.md)).
+
+## Left ventricle
+
+`lv_ellipsoid` revolves the region between two ellipses (endocardium and epicardium) about the
+x axis. A point at angle `mu` lies at x = `r_long` cos(`mu`), at a distance
+`r_short` sin(`mu`) from the axis:
+
+- `r_short_endo`, `r_short_epi`: short radii (across the cavity), `r_long_endo`, `r_long_epi`:
+  long radii (along x).
+- `mu_apex_endo`, `mu_apex_epi`: -π puts the apex at x = -`r_long`.
+- `mu_base_endo`, `mu_base_epi`: the base. The defaults, -acos(5/17) and -acos(5/20), put the base
+  at x = +5 only for long radii 17 and 20; for other radii the base is a cone, not a plane
+  ([gotchas.md](gotchas.md)). For a flat base at x = b use `mu_base = -acos(b / r_long)` for each
+  surface, or `lv_ellipsoid_flat_base`.
+- With the Python defaults the LV spans x from -0.097 to 0.0265 and has an outer radius 0.035.
+
+`lv_ellipsoid_flat_base` takes the same radii and `quota_base`, the x of the base plane (default
+-5), and puts the apex at +x: with its defaults the endocardial apex is at x = 17, the epicardial at
+x = 20 and the base at x = -5. The element size is `psize / ndiv` (`psize` 3 with `ndiv` 2 gives the
+same mesh as `psize` 1.5 with `ndiv` 1), so vary `psize` and leave `ndiv` at 1. `create_benchmark_geometry_land15`
+is this function with its defaults (radii 7, 10, 17, 20 and a base at -5, in mm: the LV of the Land
+et al. 2015 cardiac mechanics benchmark, mirrored so that the apex is at +x). That LV is smaller than an adult human one: for a realistic
+size, ask the user for dimensions from their images or a source they trust rather than scaling
+these.
+<!-- verified: the defaults from inspect.signature; the benchmark's LV (endocardium 7 x 17 mm, epicardium 10 x 20 mm, base 5 mm from the centre) from the paper, not rerun -->
+
+The prolate versions (`prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`) take a focal length `a` and two confocal coordinates, `nu_endo` and
+`nu_epi`, and pass `r_short = a sinh(nu)` and `r_long = a cosh(nu)` on: `prolate_lv_ellipsoid`'s
+defaults (`a` 2) give an LV about 2.7 long and 1.8 across.
+
+`lv_ellipsoid_2D` makes the half cross-section in the plane z = 0 (y ≤ 0) with triangles, for a 2D
+axisymmetric model; its markers are points and curves ([the table](#markers)).
+
+## Both ventricles
+
+`biv_ellipsoid` fuses an LV ellipsoid centred at the origin with an RV ellipsoid centred at
+(`rv_offset_x`, 0, 0), hollows both, and cuts everything above z = `base_cut_z` (with a box of side
+`box_size`, which must be larger than the heart):
+
+- `lv_radius_x`, `lv_radius_y`, `lv_radius_z`, and the same for the RV: outer radii; the walls
+  (`lv_wall_thickness`, `rv_wall_thickness`) are subtracted from each radius for the cavity.
+- With the defaults (cm) the epicardial apex is at z = -4.5, the base at z = 1, and the BiV spans x
+  from -2.2 to 4.2.
+- Before 1.7, keep `rv_offset_x` at its default or larger: smaller offsets leave the LV
+  endocardium unmarked or drop the `LV` marker altogether. With any version the element quality
+  jumps with small changes of any argument ([gotchas.md](gotchas.md)). Check every BiV
+  ([meshes.md](meshes.md)).
+- The septum is the LV wall; the RV cavity is trimmed so it does not cut into it.
+
+## Slabs
+
+`slab` is the box from the origin to (`lx`, `ly`, `lz`); its defaults, 20 × 7 × 3, are the slab of
+the Niederer et al. 2011 electrophysiology benchmark in mm. `X0` is the face at x = 0, `X1` the face
+at x = `lx`, and so on for `Y0`, `Y1`, `Z0`, `Z1`. No region inside is marked: select a stimulus
+region (the benchmark's 1.5 mm cube at the corner at the origin) by coordinates in the solver
+([meshes.md](meshes.md) has a meshio example). The tetrahedra are unstructured, so a slab about
+`lz / dx` elements thick has that many only on average. `slab_in_bath` puts such a slab inside a
+bath box that extends `bx`, `by`, `bz` beyond it on each side (defaults 0, 0, 0.1: bath only above
+and below), with the volumes `Myocardium` and `Bath`. With a zero margin the bath has no side faces
+of its own and part of its boundary is left unmarked ([gotchas.md](gotchas.md)).
+
+## Cylinders
+
+All stand on the plane z = 0 and reach z = `height`, a floor and a roof included (the cavity runs
+from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie between `inner_radius` and
+`outer_radius` (or the `_x`/`_y` radii of `cylinder_elliptical`, whose `_y` radii default to the
+`_x` ones):
+
+- `cylinder_racetrack` cuts both sides at x = ± the flat-face distances
+  (`inner_flat_face_distance`, `outer_flat_face_distance`, which must be less than the radii);
+  `cylinder_D_shaped` cuts the +x side only.
+- The wall at a flat side is `outer_flat_face_distance` - `inner_flat_face_distance` thick, which
+  need not equal `outer_radius` - `inner_radius`: ask which the user means by "the wall".
+- `cylinder_cut` makes either (`cylinder_cut(mode="racetrack")` or `cylinder_cut(mode="d_shaped")`;
+  `geo cylinder-cut --mode d_shaped`) with rounded corners of radius `fillet_radius` on both the
+  inner and the outer outline. By default it is the smallest gap between a flat face and its circle
+  (radius minus flat-face distance); on each outline a larger value is reduced to just under that
+  outline's gap without a warning.
+- `floor_thickness` and `roof_thickness` (1.4 and later; 0 leaves the end open) close the cylinder
+  with a solid floor and roof. Except in `cylinder`, they add markers and move the volume's tag
+  (the table below). The cavity's surfaces, for a pressure, are the `INSIDE` markers (with
+  `INSIDE_BOTTOM` and `INSIDE_TOP` where there is a floor or roof; plain `cylinder` puts its inner
+  floor into `INSIDE`); an open end's rim is `TOP` or `BOTTOM`.
+
+## Markers
+
+Names and tags of the physical groups each function writes, by dimension (points; curves;
+surfaces; volume). Read the tags from the file by name rather than hard-coding them: they differ
+between functions and between variants.
+
+| Function | Markers |
+|---|---|
+| `lv_ellipsoid` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `prolate_lv_ellipsoid` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `prolate_lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `create_benchmark_geometry_land15` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `lv_ellipsoid_2D` | `ENDOPT` 1, `EPIPT` 2, `ENDORING` 8, `EPIRING` 9; `APEX` 3, `ENDO` 5, `EPI` 6, `BASE` 7; `MYOCARDIUM` 4 (a surface) |
+| `biv_ellipsoid` | `EPI` 1, `BASE` 2, `LV` 3, `RV` 4; `Myocardium` 1 |
+| `slab` | `X0` 1, `X1` 2, `Y0` 3, `Y1` 4, `Z0` 5, `Z1` 6; `Myocardium` 7 |
+| `slab_in_bath` (`bx`, `by` > 0) | `X0` 1, `X1` 2, `y0` 3, `Y1` 4, `Z0` 5, `Z1` 6, `BathX0` 7, `BathX1` 8, `BathY0` 9, `BathY1` 10, `BathZ0` 11, `BathZ1` 12; `Myocardium` 13, `Bath` 14 |
+| `slab_in_bath` with no side margins (the defaults) | `X0` 1, `X1` 2, `y0` 3, `Y1` 4, `Z0` 5, `Z1` 6, `BathZ0` 11, `BathZ1` 12; `Myocardium` 13, `Bath` 14 |
+| `cylinder` | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_elliptical` | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_elliptical` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 5, `INSIDE_BOTTOM` 6; `VOLUME` 7 |
+| `cylinder_elliptical` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 5; `VOLUME` 6 |
+| `cylinder_racetrack` | `INSIDE_CURVED1` 1, `INSIDE_FLAT1` 2, `INSIDE_FLAT2` 3, `INSIDE_CURVED2` 4, `OUTSIDE_CURVED1` 5, `OUTSIDE_FLAT1` 6, `BOTTOM` 7, `OUTSIDE_FLAT2` 8, `TOP` 9, `OUTSIDE_CURVED2` 10; `VOLUME` 11 |
+| `cylinder_D_shaped` | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
+| `cylinder_D_shaped` with floor and roof | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
+| `cylinder_D_shaped` with floor only | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
+| `cylinder_cut` | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
+| `cylinder_cut` with floor and roof | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
+| `cylinder_cut` with floor only | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
+
+- With only a roof, `INSIDE_TOP` takes the tag `INSIDE_BOTTOM` has with a floor only.
+- The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
+  volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
+- In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
+- `ENDOPT` and `EPIPT` are the LV's apex points. `ENDORING` and `EPIRING` are **not** the base's
+  edges: they hold meridian curves from apex to base ([gotchas.md](gotchas.md)).
+<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the roof-only tag from a run of cylinder_D_shaped(roof_thickness=2) (INSIDE_TOP 7, VOLUME 8) -->
+
+## Defaults that differ between Python and `geo`
+
+The `geo` commands are named after the functions (`geo lv-ellipsoid`, `geo cylinder-d-shaped`),
+with one option per argument (`--r-short-endo`), except that the cylinders' radii are `--ri` and
+`--ro` (`--rix`, `--riy`, `--rox`, `--roy` for the elliptical one). The flat-based and prolate LVs
+and `create_benchmark_geometry_land15` have no command. These defaults differ:
+
+| Function | Argument | Python | `geo` |
+|---|---|---|---|
+| `lv_ellipsoid` | `r_short_endo` | 0.025 | 7.0 |
+| `lv_ellipsoid` | `r_short_epi` | 0.035 | 10.0 |
+| `lv_ellipsoid` | `r_long_endo` | 0.09 | 17.0 |
+| `lv_ellipsoid` | `r_long_epi` | 0.097 | 20.0 |
+| `lv_ellipsoid` | `psize_ref` | 0.005 | 3.0 |
+| `lv_ellipsoid_2D` | `psize_ref` | 3.0 | 1.0 |
+| `slab` | `lz` | 3.0 | 1.0 |
+| `slab_in_bath` | `dx` | 0.001 | 0.01 |
+| `biv_ellipsoid` | `char_length` | 0.4 | 0.5 |
+| `biv_ellipsoid` | `rv_wall_thickness` | 0.4 | 0.3 |
+| `cylinder_cut` | `char_length` | 2.0 | 10.0 |
+| `cylinder_elliptical` | `inner_radius_x` (`--rix`) | 10.0 | 13.0 |
+| `cylinder_elliptical` | `inner_radius_y` (`--riy`) | None | 13.0 |
+| `cylinder_elliptical` | `outer_radius_y` (`--roy`) | None | 20.0 |
+
+In Python, `None` for a `_y` radius means the same as the `_x` radius. Also `verbose` (gmsh's messages) defaults to on in the Python cylinder functions and off in `geo`.
+`lv_ellipsoid`'s `geo` defaults give a flat base at x = 5; its Python defaults do not.
+<!-- verified: test_agent_skill.py::test_skill_defaults_table compares every row with inspect.signature and the click defaults, and fails on any differing default the table leaves out -->

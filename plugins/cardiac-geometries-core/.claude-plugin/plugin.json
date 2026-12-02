@@ -1,0 +1,9 @@
+{
+  "name": "cardiac-geometries-core",
+  "description": "Generate idealised cardiac meshes (LV and BiV ellipsoids, slabs, cylinders) as gmsh .msh files: it checks the environment, asks what you want, proposes alternatives, and builds and checks the mesh",
+  "author": { "name": "Henrik Finsberg" },
+  "homepage": "https://github.com/ComputationalPhysiology/cardiac-geometries-core",
+  "repository": "https://github.com/ComputationalPhysiology/cardiac-geometries-core",
+  "license": "MIT",
+  "keywords": ["cardiac", "mesh", "gmsh", "geometry", "ellipsoid"]
+}
