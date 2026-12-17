@@ -79,8 +79,11 @@ axisymmetric model; its markers are points and curves ([the table](#markers)).
 the Niederer et al. 2011 electrophysiology benchmark in mm. `X0` is the face at x = 0, `X1` the face
 at x = `lx`, and so on for `Y0`, `Y1`, `Z0`, `Z1`. No region inside is marked: select a stimulus
 region (the benchmark's 1.5 mm cube at the corner at the origin) by coordinates in the solver
-([meshes.md](meshes.md) has a meshio example). The tetrahedra are unstructured, so a slab about
-`lz / dx` elements thick has that many only on average. `slab_in_bath` puts such a slab inside a
+([meshes.md](meshes.md) has a meshio example). By default (`mesher="numpy"`, no gmsh needed) the slab is a
+structured grid of `ceil(l / dx)` cells per direction, at least one, split into tetrahedra; pass
+`cell_type="hexahedron"` to keep the hexahedra (`geo slab --cell-type hexahedron`). `mesher="gmsh"`
+(`--mesher gmsh`) makes the unstructured gmsh tetrahedra instead, a slab about `lz / dx` elements
+thick having that many only on average, and allows orders above 2. `slab_in_bath` puts such a slab inside a
 bath box that extends `bx`, `by`, `bz` beyond it on each side (defaults 0, 0, 0.1: bath only above
 and below), with the volumes `Myocardium` and `Bath`. With a zero margin the bath has no side faces
 of its own and part of its boundary is left unmarked ([gotchas.md](gotchas.md)).

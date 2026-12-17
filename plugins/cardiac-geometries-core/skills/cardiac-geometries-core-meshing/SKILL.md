@@ -37,7 +37,7 @@ python -c "import importlib.metadata as m, gmsh; print(m.version('cardiac-geomet
   endocardial markers to `LV` and `RV` (they were `LV_ENDO` and `RV_ENDO`, with other default
   dimensions); 1.2 added `cylinder_elliptical`, 1.1 `cylinder_cut`. Check the installed version by
   the feature you need (`inspect.signature(cardiac_geometries_core.slab)` lists `order` or not).
-- gmsh must be built with OpenCASCADE: the slabs, the BiV and all cylinders use it (only the LV
+- gmsh must be built with OpenCASCADE: the BiV, all cylinders and `slab(mesher="gmsh")` use it (only the LV
   ellipsoids do without). Check with
   `python -c "import gmsh; gmsh.initialize(); print(gmsh.option.getString('General.BuildOptions'))"`
   and look for `OpenCASCADE`.
@@ -90,8 +90,9 @@ explicit yes. The axes that matter:
 - **This package or another.** cardiac-geometriesx for dolfinx meshes with fibres, AHA segments and
   patient geometries; a structured box mesh from the solver itself (for example
   `dolfinx.mesh.create_box`) when a slab must have an exact, uniform resolution (for example the
-  benchmark's resolutions in a convergence study): the slab here is an unstructured tetrahedral
-  mesh.
+  benchmark's resolutions in a convergence study): the slab here is a structured grid split into
+  tetrahedra (`mesher="numpy"`, the default), or an unstructured tetrahedral mesh with
+  `mesher="gmsh"`; `cell_type="hexahedron"` keeps the hexahedra.
 
 ## Step 4: Build
 

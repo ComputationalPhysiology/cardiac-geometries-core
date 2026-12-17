@@ -21,6 +21,61 @@ def require_gmsh() -> types.ModuleType:
     return gmsh
 
 
+MESHERS = ("numpy", "gmsh")
+_CELL_TYPES = {
+    3: {"tetrahedron": "tetrahedron", "hexahedron": "hexahedron"},
+    2: {
+        "tetrahedron": "triangle",
+        "triangle": "triangle",
+        "hexahedron": "quadrilateral",
+        "quadrilateral": "quadrilateral",
+    },
+}
+
+
+def resolve_mesher(
+    cell_type: str, mesher: typing.Optional[str], default: str, tdim: int
+) -> typing.Tuple[str, str]:
+    """Check a generator's ``cell_type`` and ``mesher`` arguments and fill in the default mesher.
+
+    Parameters
+    ----------
+    cell_type : str
+        "tetrahedron" or "hexahedron". In 2D (``tdim=2``) also "triangle" or "quadrilateral";
+        the 3D names mean their 2D counterparts.
+    mesher : str, optional
+        "numpy" or "gmsh"; None means ``default``.
+    default : str
+        The mesher to use when ``mesher`` is None.
+    tdim : int
+        Dimension of the mesh, 2 or 3.
+
+    Returns
+    -------
+    tuple
+        The cell type for ``tdim`` ("tetrahedron" / "hexahedron", or "triangle" /
+        "quadrilateral") and the mesher ("numpy" or "gmsh").
+
+    Raises
+    ------
+    ValueError
+        On any other value (the message lists the allowed ones), and on hexahedra
+        (quadrilaterals) with gmsh.
+    """
+    cell_types = _CELL_TYPES[tdim]
+    if cell_type not in cell_types:
+        raise ValueError(f"cell_type must be one of {sorted(cell_types)}, got {cell_type!r}")
+    mesher = default if mesher is None else mesher
+    if mesher not in MESHERS:
+        raise ValueError(f"mesher must be one of {list(MESHERS)}, got {mesher!r}")
+    resolved = cell_types[cell_type]
+    if mesher == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
+        raise ValueError(
+            f"cell_type={cell_type!r} needs mesher='numpy': gmsh makes only simplices here"
+        )
+    return resolved, mesher
+
+
 def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
     """Run a geometry function in a gmsh session, and clean up even if it fails.
 

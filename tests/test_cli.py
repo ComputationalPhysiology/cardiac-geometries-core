@@ -127,6 +127,18 @@ def element_orders(path: Path) -> set[int]:
 def test_script_higher_order(script, order, tmp_path: Path):
     runner = CliRunner()
     path = tmp_path.with_suffix(".msh")
-    res = runner.invoke(script, ["--order", str(order), path.as_posix()])
+    # the numpy mesher makes orders 1 and 2 only
+    mesher = ["--mesher", "gmsh"] if script is cli.slab else []
+    res = runner.invoke(script, ["--order", str(order), *mesher, path.as_posix()])
     assert res.exit_code == 0
     assert element_orders(path) == {order}
+
+
+def test_slab_cli_options(tmp_path: Path):
+    path = tmp_path / "out.msh"
+    res = CliRunner().invoke(cli.slab, [path.as_posix(), "--cell-type", "hexahedron"])
+    assert res.exit_code == 0, res.output
+    # $Elements lines: id type ntags tags... nodes. Types 15 point, 1 line, 3 quad, 5 hex.
+    lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
+    cell_types = {int(line.split()[1]) for line in lines}
+    assert cell_types == {3, 5}  # quadrilateral boundary facets and hexahedra, no tetrahedra

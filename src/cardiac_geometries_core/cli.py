@@ -13,6 +13,26 @@ __author__ = meta["Author-email"]
 __license__ = meta["License"]
 
 
+# The options every generator command that picks a cell type and a mesher shares.
+# Use them as decorators, and pass `cell_type` and `mesher` on to the generator.
+cell_type_option = click.option(
+    "--cell-type",
+    default="tetrahedron",
+    type=click.Choice(["tetrahedron", "hexahedron"]),
+    help="Cell type of the mesh. Hexahedra need the numpy mesher.",
+    show_default=True,
+)
+mesher_option = click.option(
+    "--mesher",
+    default=None,
+    type=click.Choice(["numpy", "gmsh"]),
+    help=(
+        "Which mesher to use: numpy (structured, no gmsh needed) or gmsh. "
+        "Default: numpy for the slab and the cylinders, gmsh for the LV."
+    ),
+)
+
+
 @click.group()
 @click.version_option(__version__, prog_name="cardiac_geometries_code")
 def app():
@@ -474,6 +494,8 @@ def biv_ellipsoid(
     help="Order of the mesh elements",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
 def slab(
     outname: Path,
     lx: float = 20.0,
@@ -482,6 +504,8 @@ def slab(
     dx: float = 1.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .slab import slab
 
@@ -496,6 +520,8 @@ def slab(
         dx=dx,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 

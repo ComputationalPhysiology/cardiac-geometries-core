@@ -172,7 +172,8 @@ cylinder's floor or roof adds markers and moves the volume's tag.
 
 **What happens:** the elements are flattened across the slab: worst `minSICN` 0.08 for
 `slab(lz=0.1, dx=0.25)`.
-**Why:** `dx` sets both gmsh's minimum and maximum element size.
+**Why:** `dx` sets both gmsh's minimum and maximum element size. This is the `mesher="gmsh"`
+behaviour: the default numpy slab puts at least one cell across, so its cells are thin but valid.
 **Do instead:** keep `dx` at most the thinnest dimension; for a thin sheet with an exact number of
 elements across it, use a structured mesh from the solver.
 <!-- verified: thin-slab runs: lz 3 / 1 / 0.5 with dx 1: 0.48 / 0.36 / 0.35; lz 0.5 dx 0.25: 0.46; lz 0.1 dx 0.25: 0.08 -->

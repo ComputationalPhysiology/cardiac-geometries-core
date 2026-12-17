@@ -4,7 +4,6 @@ import numpy as np
 from . import utils
 
 
-@utils.gmsh_session
 def slab(
     mesh_name: str | Path = "",
     lx: float = 20.0,
@@ -13,8 +12,13 @@ def slab(
     dx: float = 1.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
-    """Create a slab mesh using GMSH
+    """Create a slab mesh
+
+    The faces are marked X0 (1), X1 (2), Y0 (3), Y1 (4), Z0 (5), Z1 (6) and the volume
+    Myocardium (7).
 
     Parameters
     ----------
@@ -32,12 +36,36 @@ def slab(
         If True, GMSH will print messages to the console, by default False
     order : int, optional
         Order of the mesh elements, by default 1
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     Returns
     -------
     Path
         Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="numpy", tdim=3)
+    if mesher == "gmsh":
+        return _slab_gmsh(mesh_name, lx, ly, lz, dx, verbose, order)
+
+    from .structured import slab as structured_slab, write_msh
+
+    mesh = structured_slab(lx=lx, ly=ly, lz=lz, dx=dx, cell_type=cell_type, order=order)
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _slab_gmsh(
+    mesh_name: str | Path,
+    lx: float,
+    ly: float,
+    lz: float,
+    dx: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:

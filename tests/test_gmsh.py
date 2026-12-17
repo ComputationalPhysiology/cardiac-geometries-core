@@ -37,7 +37,7 @@ def test_create_benchmark_geometry_land15(tmp_path):
 
 def test_slab(tmp_path):
     mesh_path = tmp_path.with_suffix(".msh")
-    cgc.slab(mesh_name=mesh_path)
+    cgc.slab(mesh_name=mesh_path, mesher="gmsh")
 
 
 def test_biv_ellipsoid(tmp_path):
@@ -53,4 +53,9 @@ def test_cylinder(tmp_path):
 def test_invalid_order(tmp_path):
     mesh_path = tmp_path.with_suffix(".msh")
     with pytest.raises(ValueError, match="at least 1"):
-        cgc.slab(mesh_name=mesh_path, order=0)
+        cgc.slab(mesh_name=mesh_path, order=0, mesher="gmsh")
+
+
+def test_invalid_order_numpy(tmp_path):
+    with pytest.raises(ValueError, match="order"):
+        cgc.slab(mesh_name=tmp_path / "slab.msh", order=0)
