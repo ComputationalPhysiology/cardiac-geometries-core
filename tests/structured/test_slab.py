@@ -72,7 +72,9 @@ def gmsh_group_measures(path):
                 for element_type, nodes in zip(types, node_tags):
                     per = gmsh.model.mesh.getElementProperties(element_type)[3]
                     for conn in np.asarray(nodes).reshape(-1, per):
-                        pts = np.array([gmsh.model.mesh.getNode(int(i))[0] for i in conn[: dim + 1]])
+                        pts = np.array(
+                            [gmsh.model.mesh.getNode(int(i))[0] for i in conn[: dim + 1]]
+                        )
                         edges = pts[1:] - pts[0]
                         if dim == 3:
                             measure += abs(np.linalg.det(edges)) / 6
@@ -107,6 +109,8 @@ def test_slab_coarse():
         ({"cell_type": "quadrilateral"}, ["tetrahedron", "hexahedron"]),
         ({"mesher": "netgen"}, ["numpy", "gmsh"]),
         ({"cell_type": "hexahedron", "mesher": "gmsh"}, ["numpy"]),
+        ({"order": 3}, ["1 or 2", "gmsh"]),
+        ({"order": 0}, ["1 or 2", "gmsh"]),
     ],
 )
 def test_bad_arguments(kwargs, allowed, tmp_path):

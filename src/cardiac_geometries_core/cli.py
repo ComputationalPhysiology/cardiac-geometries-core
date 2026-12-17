@@ -1,3 +1,4 @@
+import functools
 import math
 import typing
 import logging
@@ -31,6 +32,20 @@ mesher_option = click.option(
         "Default: numpy for the slab and the cylinders, gmsh for the LV."
     ),
 )
+
+
+def clean_errors(func):
+    """Show a ValueError from the generator (a bad cell type, mesher or order) as a usage
+    error, not a traceback. Apply it directly above the command's `def`, below the options."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except ValueError as e:
+            raise click.UsageError(str(e)) from e
+
+    return wrapper
 
 
 @click.group()
@@ -491,11 +506,12 @@ def biv_ellipsoid(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
 @cell_type_option
 @mesher_option
+@clean_errors
 def slab(
     outname: Path,
     lx: float = 20.0,

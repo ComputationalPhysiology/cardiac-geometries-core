@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Mapping, Optional, Sequence, Tuple
 
 from .blocks import Block, assemble
-from .mesh import Mesh
+from .mesh import TDIM, Mesh
 from .split import to_simplices
 
 
@@ -22,7 +22,7 @@ def build_mesh(
 
     Every shape function calls this with the cell type that ``utils.resolve_mesher`` returned.
     """
-    if cell_type not in ("hexahedron", "quadrilateral", "tetrahedron", "triangle"):
+    if cell_type not in TDIM:
         raise ValueError(f"Unknown cell type {cell_type!r}")
     mesh = assemble(blocks, order, markers, ridges=ridges, peaks=peaks)
     if cell_type in ("tetrahedron", "triangle"):

@@ -142,3 +142,18 @@ def test_slab_cli_options(tmp_path: Path):
     lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
     cell_types = {int(line.split()[1]) for line in lines}
     assert cell_types == {3, 5}  # quadrilateral boundary facets and hexahedra, no tetrahedra
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (["--cell-type", "hexahedron", "--mesher", "gmsh"], "numpy"),
+        (["--order", "3"], "gmsh"),
+    ],
+    ids=["hexahedron-gmsh", "numpy-order-3"],
+)
+def test_slab_cli_clean_errors(args, message, tmp_path: Path):
+    res = CliRunner().invoke(cli.slab, [(tmp_path / "out.msh").as_posix(), *args])
+    assert res.exit_code != 0
+    assert isinstance(res.exception, SystemExit)  # a usage error, not a traceback
+    assert message in res.output

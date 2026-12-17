@@ -34,8 +34,10 @@ def slab(
         Characteristic length of the mesh, by default 1.0
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default False
+        (only used with mesher="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
     mesher : str, optional
@@ -46,7 +48,9 @@ def slab(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="numpy", tdim=3)
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
     if mesher == "gmsh":
         return _slab_gmsh(mesh_name, lx, ly, lz, dx, verbose, order)
 

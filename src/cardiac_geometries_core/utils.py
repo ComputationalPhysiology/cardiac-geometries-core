@@ -34,7 +34,11 @@ _CELL_TYPES = {
 
 
 def resolve_mesher(
-    cell_type: str, mesher: typing.Optional[str], default: str, tdim: int
+    cell_type: str,
+    mesher: typing.Optional[str],
+    default: str,
+    tdim: int,
+    order: int = 1,
 ) -> typing.Tuple[str, str]:
     """Check a generator's ``cell_type`` and ``mesher`` arguments and fill in the default mesher.
 
@@ -49,6 +53,8 @@ def resolve_mesher(
         The mesher to use when ``mesher`` is None.
     tdim : int
         Dimension of the mesh, 2 or 3.
+    order : int, optional
+        Order of the mesh elements. The numpy mesher makes orders 1 and 2 only.
 
     Returns
     -------
@@ -59,8 +65,8 @@ def resolve_mesher(
     Raises
     ------
     ValueError
-        On any other value (the message lists the allowed ones), and on hexahedra
-        (quadrilaterals) with gmsh.
+        On any other value (the message lists the allowed ones), on hexahedra
+        (quadrilaterals) with gmsh, and on an order other than 1 or 2 with numpy.
     """
     cell_types = _CELL_TYPES[tdim]
     if cell_type not in cell_types:
@@ -72,6 +78,11 @@ def resolve_mesher(
     if mesher == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
         raise ValueError(
             f"cell_type={cell_type!r} needs mesher='numpy': gmsh makes only simplices here"
+        )
+    if mesher == "numpy" and order not in (1, 2):
+        raise ValueError(
+            f"The numpy mesher makes elements of order 1 or 2, got order={order}; "
+            "mesher='gmsh' supports higher orders"
         )
     return resolved, mesher
 
