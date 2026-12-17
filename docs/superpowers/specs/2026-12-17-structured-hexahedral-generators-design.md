@@ -90,11 +90,30 @@ A gmsh-free module builds structured meshes from block layouts mapped onto analy
 - **Within a generator:** the physical-group names and ids are the same for every cell type and mesher.
 - **The same ids whatever the parameters:** a group that is empty for some parameters is still written,
   or at least keeps its id. No numbering assigned in order.
-- **One scheme for all cylinders:**
-  - `INSIDE`, `OUTSIDE`, `TOP`, `BOTTOM`, and `VOLUME`, with fixed ids.
-  - `INSIDE_TOP` and `INSIDE_BOTTOM` when the cavity is closed by a floor or roof.
-  - The racetrack, D-shaped and cut cylinders' flat and curved wall parts are additional groups, with
-    their own fixed ids. They do not replace `INSIDE`/`OUTSIDE`.
+- **One scheme for all cylinders, with fixed ids:**
+
+  | Name | Id |
+  |---|---|
+  | `INSIDE` | 1 |
+  | `OUTSIDE` | 2 |
+  | `TOP` | 3 |
+  | `BOTTOM` | 4 |
+  | `VOLUME` | 5 |
+  | `INSIDE_TOP` | 6 |
+  | `INSIDE_BOTTOM` | 7 |
+  | `INSIDE_CURVED` | 8 |
+  | `INSIDE_FLAT` | 9 |
+  | `OUTSIDE_CURVED` | 10 |
+  | `OUTSIDE_FLAT` | 11 |
+
+  - `INSIDE_TOP` and `INSIDE_BOTTOM` mark the faces of the cavity that a roof or floor closes. Today
+    `cylinder` lumps these into `INSIDE`.
+  - For the racetrack, D-shaped and cut cylinders, `INSIDE_CURVED`/`INSIDE_FLAT` and
+    `OUTSIDE_CURVED`/`OUTSIDE_FLAT` *replace* `INSIDE`/`OUTSIDE`, so groups never overlap. DOLFINx
+    facet tags hold one value per facet; a facet in two groups would break reading.
+  - The racetrack's `*_FLAT1`/`*_FLAT2` and `*_CURVED1`/`*_CURVED2` merge into one group each.
+  - (Amended while writing the plan: the earlier wording, "additional groups ... do not replace",
+    would have put facets in two groups.)
 - **Every boundary facet carries a marker.** Quirks found in the existing generators are fixed for both
   meshers, for example the lower-case `"y0"` (in `slab_in_bath`, which is now deprecated and is left as
   it is) or groups that vanish for some parameters. The builder lists every marker change.
@@ -102,6 +121,8 @@ A gmsh-free module builds structured meshes from block layouts mapped onto analy
   `EPIPT`, and the 2D `APEX`, plus any others the gmsh version writes, with the same ids. That keeps the
   gmsh default and the numpy version consistent. An LV quirk found during the work is fixed in both,
   and listed.
+  - **One quirk is already known:** with the apex off the axis, gmsh leaves the open apex surface
+    unmarked. Both meshers mark it `APEX` (dimension 2, id 9), and only when the apex is off the axis.
 
 ### gmsh as an optional extra
 
@@ -225,7 +246,6 @@ A gmsh-free module builds structured meshes from block layouts mapped onto analy
   its return type.
 - The `.msh` format version (4.1 or 2.2, ASCII or binary), subject to the round-trip tests.
 - The tetrahedral split pattern (5 or 6 per hexahedron), subject to conformity.
-- The fixed ids in the new cylinder marker scheme.
 - Exactly how the size parameters map to cell counts per block, the size of the apex cap (the μ where
   it meets the revolved wall), and the per-shape quality thresholds.
 - How the cylinder profiles' angle is distributed along the profile (equal angle or equal arc length).
