@@ -53,7 +53,7 @@ def test_slab_numpy(cell_type, order):
 @pytest.mark.skipif(importlib.util.find_spec("gmsh") is None, reason="needs gmsh")
 def test_slab_matches_gmsh(tmp_path):
     numpy_groups = gmsh_group_measures(cgc.slab(mesh_name=tmp_path / "numpy.msh"))
-    gmsh_groups = gmsh_group_measures(cgc.slab(mesh_name=tmp_path / "gmsh.msh", mesher="gmsh"))
+    gmsh_groups = gmsh_group_measures(cgc.slab(mesh_name=tmp_path / "gmsh.msh", backend="gmsh"))
     assert numpy_groups.keys() == gmsh_groups.keys()
     assert set(numpy_groups) == {(d, t, n) for n, (d, t) in SLAB_MARKERS.items()}
     for key, value in numpy_groups.items():
@@ -71,8 +71,8 @@ def test_slab_coarse():
     [
         ({"cell_type": "prism"}, ["tetrahedron", "hexahedron"]),
         ({"cell_type": "quadrilateral"}, ["tetrahedron", "hexahedron"]),
-        ({"mesher": "netgen"}, ["numpy", "gmsh"]),
-        ({"cell_type": "hexahedron", "mesher": "gmsh"}, ["numpy"]),
+        ({"backend": "netgen"}, ["numpy", "gmsh"]),
+        ({"cell_type": "hexahedron", "backend": "gmsh"}, ["numpy"]),
         ({"order": 3}, ["1 or 2", "gmsh"]),
         ({"order": 0}, ["1 or 2", "gmsh"]),
     ],
@@ -94,22 +94,22 @@ def test_slab_temporary_name():
         path.unlink()
 
 
-def test_resolve_mesher():
-    from cardiac_geometries_core.utils import resolve_mesher
+def test_resolve_backend():
+    from cardiac_geometries_core.utils import resolve_backend
 
-    assert resolve_mesher("hexahedron", None, "numpy", 3) == ("hexahedron", "numpy")
-    assert resolve_mesher("tetrahedron", None, "gmsh", 3) == ("tetrahedron", "gmsh")
-    assert resolve_mesher("tetrahedron", "numpy", "gmsh", 2) == ("triangle", "numpy")
-    assert resolve_mesher("hexahedron", None, "numpy", 2) == ("quadrilateral", "numpy")
-    assert resolve_mesher("quadrilateral", None, "numpy", 2) == ("quadrilateral", "numpy")
-    # hexahedra (quadrilaterals) pick numpy whatever the generator's default mesher
-    assert resolve_mesher("hexahedron", None, "gmsh", 3) == ("hexahedron", "numpy")
-    assert resolve_mesher("quadrilateral", None, "gmsh", 2) == ("quadrilateral", "numpy")
-    assert resolve_mesher("hexahedron", None, "gmsh", 2) == ("quadrilateral", "numpy")
+    assert resolve_backend("hexahedron", None, "numpy", 3) == ("hexahedron", "numpy")
+    assert resolve_backend("tetrahedron", None, "gmsh", 3) == ("tetrahedron", "gmsh")
+    assert resolve_backend("tetrahedron", "numpy", "gmsh", 2) == ("triangle", "numpy")
+    assert resolve_backend("hexahedron", None, "numpy", 2) == ("quadrilateral", "numpy")
+    assert resolve_backend("quadrilateral", None, "numpy", 2) == ("quadrilateral", "numpy")
+    # hexahedra (quadrilaterals) pick numpy whatever the generator's default backend
+    assert resolve_backend("hexahedron", None, "gmsh", 3) == ("hexahedron", "numpy")
+    assert resolve_backend("quadrilateral", None, "gmsh", 2) == ("quadrilateral", "numpy")
+    assert resolve_backend("hexahedron", None, "gmsh", 2) == ("quadrilateral", "numpy")
     with pytest.raises(ValueError, match="numpy"):
-        resolve_mesher("hexahedron", "gmsh", "gmsh", 3)
+        resolve_backend("hexahedron", "gmsh", "gmsh", 3)
     with pytest.raises(ValueError, match="numpy"):
-        resolve_mesher("quadrilateral", "gmsh", "numpy", 2)
+        resolve_backend("quadrilateral", "gmsh", "numpy", 2)
 
 
 @pytest.mark.parametrize("cell_type", ["triangle", "quadrilateral"])

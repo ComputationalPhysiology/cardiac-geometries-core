@@ -1,23 +1,24 @@
 # Installing cardiac-geometries-core and gmsh
 
 The package itself is pure Python (dependencies: numpy, rich-click). Since 2.0 gmsh is an optional
-extra: the numpy mesher, the default for the slab and the cylinders and the only one that makes
-hexahedra, needs no gmsh. The LV ellipsoids' default mesher, the BiV and `mesher="gmsh"` need it,
-and without it they raise an `ImportError` that says how to install it. What can go wrong is
-gmsh: which build you get, and whether it has the features the package uses. Ask before installing
-anything.
+extra: the numpy backend, the default for the slab and the cylinders and the only one that makes
+hexahedra, needs no gmsh. The LV ellipsoids' default backend, the BiV and `backend="gmsh"` need it,
+and without it they raise `GmshNotInstalledError` (an `ImportError`) that says how to install it,
+and, where the numpy backend can make the mesh, to pass `backend="numpy"` (`--backend numpy` on the
+command line) instead. What can go wrong is gmsh: which build you get, and whether it has the
+features the package uses. Ask before installing anything.
 
 ## pip
 
 ```bash
-python -m pip install cardiac-geometries-core          # numpy mesher only
+python -m pip install cardiac-geometries-core          # numpy backend only
 python -m pip install "cardiac-geometries-core[gmsh]"  # with gmsh
 ```
 
 The `[gmsh]` extra installs gmsh from PyPI, where gmsh 4.15.2 has wheels for Linux on x86_64, macOS (Intel
 and Apple silicon) and Windows only, and no source distribution. On Linux on ARM (`aarch64`, for
 example a Docker container on an Apple silicon Mac) pip stops with "No matching distribution found
-for gmsh"; use conda or Docker there, or install without the extra and use the numpy mesher.
+for gmsh"; use conda or Docker there, or install without the extra and use the numpy backend.
 <!-- verified: a clean venv on Linux aarch64: `pip install cardiac-geometries-core` -> ResolutionImpossible, `pip install gmsh` -> "from versions: none"; PyPI JSON for gmsh 4.15.2 lists macosx_10_15_x86_64, macosx_12_0_arm64, manylinux_2_24_x86_64, win_amd64 -->
 
 ## conda
@@ -62,7 +63,7 @@ dolfinx container uses that gmsh.
   `Netgen` in `General.BuildOptions`; Debian's `python3-gmsh` leaves it out.
 - A gmsh built without OpenCASCADE cannot make the slabs, the BiV or the cylinders with gmsh (they
   use gmsh's OpenCASCADE kernel; `slab`, `cylinder` and `cylinder_elliptical` need no gmsh with
-  their default `mesher="numpy"`); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
+  their default `backend="numpy"`); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
   packages and other distributions' builds vary in which features they include: check
   `General.BuildOptions`.
 - A gmsh with a graphical interface needs X11 and OpenGL libraries at run time even when no window

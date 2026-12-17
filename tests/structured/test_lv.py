@@ -1,5 +1,5 @@
-"""The LV ellipsoid: the numpy mesher (an O-grid cap on the axis, a structured wall), and the
-gmsh mesher's APEX marker for an open apex."""
+"""The LV ellipsoid: the numpy backend (an O-grid cap on the axis, a structured wall), and the
+gmsh backend's APEX marker for an open apex."""
 
 import importlib
 import importlib.util
@@ -163,10 +163,10 @@ def test_lv_coarse(shape, cell_type):
 
 def test_lv_mixed_apex_raises(tmp_path):
     kwargs = {"mu_apex_endo": -math.pi, "mu_apex_epi": -2.9}
-    with pytest.raises(NotImplementedError, match='mesher="gmsh"'):
+    with pytest.raises(NotImplementedError, match='backend="gmsh"'):
         structured.lv_ellipsoid(**kwargs)
-    with pytest.raises(NotImplementedError, match='mesher="gmsh"'):
-        cgc.lv_ellipsoid(tmp_path / "lv.msh", mesher="numpy", **kwargs)
+    with pytest.raises(NotImplementedError, match='backend="gmsh"'):
+        cgc.lv_ellipsoid(tmp_path / "lv.msh", backend="numpy", **kwargs)
 
 
 @pytest.mark.parametrize("offset", [1e-6, 1e-9, 0.02])
@@ -228,7 +228,7 @@ def test_lv_functions_forward_cell_type(name, kwargs, tmp_path):
     assert {int(line.split()[1]) for line in lines} == {15, 1, 3, 5}
     with pytest.raises(ValueError, match="numpy"):
         getattr(cgc, name)(
-            mesh_name=tmp_path / "g.msh", cell_type="hexahedron", mesher="gmsh", **kwargs
+            mesh_name=tmp_path / "g.msh", cell_type="hexahedron", backend="gmsh", **kwargs
         )
 
 
@@ -243,10 +243,10 @@ def test_lv_matches_gmsh(shape, tmp_path):
     for value in (default, default / 2):
         args = {**kwargs, size: value}
         numpy_groups = gmsh_group_measures(
-            function(mesh_name=tmp_path / "numpy.msh", mesher="numpy", **args)
+            function(mesh_name=tmp_path / "numpy.msh", backend="numpy", **args)
         )
         gmsh_groups = gmsh_group_measures(
-            function(mesh_name=tmp_path / "gmsh.msh", mesher="gmsh", **args)
+            function(mesh_name=tmp_path / "gmsh.msh", backend="gmsh", **args)
         )
         assert numpy_groups.keys() == gmsh_groups.keys()
         assert set(numpy_groups) <= {(d, t, n) for n, (d, t) in LV_MARKERS.items()}

@@ -1,5 +1,6 @@
 """The package works without gmsh, and a gmsh path says how to install it."""
 
+import os
 import subprocess
 import sys
 
@@ -18,10 +19,34 @@ def test_import_without_gmsh():
 
 
 def test_gmsh_path_without_gmsh_raises():
+    # the BiV has no numpy backend: the message says only how to install gmsh
     res = run("import cardiac_geometries_core as cgc; cgc.biv_ellipsoid('x.msh')")
     assert res.returncode != 0
-    assert "ImportError" in res.stderr
+    assert "GmshNotInstalledError" in res.stderr
     assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
+    assert "backend" not in res.stderr
+
+
+def test_gmsh_backend_without_gmsh_suggests_numpy():
+    # the LV's default backend is gmsh; the numpy backend can make it too
+    res = run("import cardiac_geometries_core as cgc; cgc.lv_ellipsoid('x.msh')")
+    assert res.returncode != 0
+    assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
+    assert 'or use backend="numpy"' in res.stderr
+
+
+def test_gmsh_backend_without_gmsh_order_3_does_not_suggest_numpy():
+    # the numpy backend makes orders 1 and 2 only
+    res = run("import cardiac_geometries_core as cgc; cgc.lv_ellipsoid('x.msh', order=3)")
+    assert res.returncode != 0
+    assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
+    assert 'backend="numpy"' not in res.stderr
+
+
+def test_gmsh_not_installed_error_is_an_import_error():
+    from cardiac_geometries_core.utils import GmshNotInstalledError
+
+    assert issubclass(GmshNotInstalledError, ImportError)
 
 
 def test_cli_help_without_gmsh():
@@ -39,23 +64,44 @@ def test_cli_help_without_gmsh():
     assert res.returncode == 0, res.stderr
 
 
-def test_cli_gmsh_command_without_gmsh_is_a_clean_error(tmp_path):
-    res = subprocess.run(
+def run_cli(*args: str) -> subprocess.CompletedProcess:
+    """Run `geo *args` without gmsh, with a wide terminal so rich-click doesn't wrap the error."""
+    return subprocess.run(
         [
             sys.executable,
             "-c",
-            BLOCK_GMSH + "import runpy, sys; "
-            f"sys.argv = ['geo', 'lv-ellipsoid', {str(tmp_path / 'out.msh')!r}]; "
+            BLOCK_GMSH + f"import runpy, sys; sys.argv = ['geo', *{list(args)!r}]; "
             "runpy.run_module('cardiac_geometries_core', run_name='__main__')",
         ],
         capture_output=True,
         text=True,
         timeout=120,
+        env={**os.environ, "COLUMNS": "300"},
     )
+
+
+def error_text(stderr: str) -> str:
+    """The error's text without rich-click's box and line breaks."""
+    return " ".join(stderr.replace("│", " ").split())
+
+
+def test_cli_gmsh_command_without_gmsh_is_a_clean_error(tmp_path):
+    res = run_cli("lv-ellipsoid", str(tmp_path / "out.msh"))
     assert res.returncode != 0
-    # rich-click wraps the message in a box, so check only its start
-    assert "This needs gmsh" in res.stderr
     assert "Traceback" not in res.stderr
+    text = error_text(res.stderr)
+    assert "This needs gmsh, which is not installed" in text
+    assert 'pip install "cardiac-geometries-core[gmsh]"' in text
+    assert "or use --backend numpy" in text  # the CLI spelling, not backend="numpy"
+
+
+def test_cli_gmsh_only_command_without_gmsh_is_a_clean_error(tmp_path):
+    res = run_cli("biv-ellipsoid", str(tmp_path / "out.msh"))
+    assert res.returncode != 0
+    assert "Traceback" not in res.stderr
+    text = error_text(res.stderr)
+    assert 'pip install "cardiac-geometries-core[gmsh]"' in text
+    assert "--backend" not in text  # the BiV has no numpy backend
 
 
 def test_slab_in_bath_warns_before_needing_gmsh():

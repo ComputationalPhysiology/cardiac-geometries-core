@@ -225,7 +225,7 @@ def test_profile_cylinder_matches_gmsh(shape, tmp_path):
             function(
                 mesh_name=tmp_path / "gmsh.msh",
                 char_length=size,
-                mesher="gmsh",
+                backend="gmsh",
                 verbose=False,
                 **kwargs,
             )
@@ -340,7 +340,7 @@ def test_profile_cylinder_guard(name, kwargs, cell_type):
         if name == "cylinder_cut":
             assert "fillet_radius" in message
         assert "similar angular positions" in message and "char_length" in message
-        assert 'mesher="gmsh" can mesh this shape' in message
+        assert 'backend="gmsh" can mesh this shape' in message
     else:
         check_conforming(mesh)
         assert scaled_jacobians(mesh).min() > 0
@@ -450,7 +450,7 @@ def test_profile_cylinders_write_numpy_by_default(tmp_path):
         lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
         assert {int(line.split()[1]) for line in lines} == {3, 5}
         with pytest.raises(ValueError, match="numpy"):
-            getattr(cgc, name)(mesh_name=tmp_path / "x.msh", cell_type="hexahedron", mesher="gmsh")
+            getattr(cgc, name)(mesh_name=tmp_path / "x.msh", cell_type="hexahedron", backend="gmsh")
 
 
 @pytest.mark.parametrize("cell_type", ["triangle", "quadrilateral", "prism"])

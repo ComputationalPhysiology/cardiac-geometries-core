@@ -119,7 +119,7 @@ with gmsh (the default) each of these markers mixes curves from the seams of the
 `EPIRING` holds one epicardial and three endocardial meridians (apex to base), and `ENDORING` the
 radial base line in the plane z = 0 and three epicardial meridians. Neither holds the circles where
 the base meets the endocardium and the epicardium.
-**Do instead:** pass `mesher="numpy"` (2.0 and later), whose `ENDORING` and `EPIRING` are the
+**Do instead:** pass `backend="numpy"` (2.0 and later), whose `ENDORING` and `EPIRING` are the
 edges `BASE` shares with `ENDO` and `EPI`; or take the base rings from the gmsh mesh: the nodes of
 `BASE` at the endocardial and epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`).
 The apex points `ENDOPT` and `EPIPT` are correct.
@@ -133,7 +133,7 @@ surface triangle's nodes gets the sign wrong on some surfaces.
 points into the wall; in `lv_ellipsoid_flat_base`, the slabs and the BiV every one points out of the
 volume; in the gmsh cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
 the wall while the other surfaces, the inner floor and roof included, point out. The structured
-meshes (`mesher="numpy"`, the default for the slab and the cylinders, an option for the LV) point
+meshes (`backend="numpy"`, the default for the slab and the cylinders, an option for the LV) point
 every marked facet out of the volume, the cylinders' `INSIDE` markers included (into the cavity).
 **Do instead:** take the outward normal from the volume element the face belongs to (as dolfinx's
 `FacetNormal` does), or check and flip: the check in [meshes.md](meshes.md) counts, per marker, the
@@ -156,21 +156,21 @@ the lower y face `y0` (lower case).
 
 ## Inverted or impossible dimensions are accepted
 
-**What happens:** `cylinder(inner_radius=20, outer_radius=15, mesher="gmsh")` writes a file with
-no elements and no error, and `cylinder_cut(inner_radius=25, mesher="gmsh")` (outer 20) writes a
-mesh without complaint (the default numpy mesher raises a `ValueError` for both); with either
-mesher a `fillet_radius` too large for the corner is reduced without a word.
+**What happens:** `cylinder(inner_radius=20, outer_radius=15, backend="gmsh")` writes a file with
+no elements and no error, and `cylinder_cut(inner_radius=25, backend="gmsh")` (outer 20) writes a
+mesh without complaint (the default numpy backend raises a `ValueError` for both); with either
+backend a `fillet_radius` too large for the corner is reduced without a word.
 **Why:** the gmsh versions check only the flat-face distances against the radii (`ValueError`), and
 the fillet is capped at the gap.
-The numpy mesher also rejects valid shapes it can't mesh well: its quality guard raises when
+The numpy backend also rejects valid shapes it can't mesh well: its quality guard raises when
 the inner and outer flats sit at very different angular positions or a flat is close to the
 centre, and in `cylinder_cut` a fillet must be smaller than its flat-face distance
 ([geometries.md](geometries.md)). The guard checks the mapping (the hexahedra's quality); the
 tetrahedra split from thin or long cells can still score arbitrarily low for very thin layers,
 so use a smaller `char_length` (and floor and roof layers not much thinner than it) for better tetrahedra.
 **Do instead:** check inner < outer yourself, and run the check in [meshes.md](meshes.md), which
-reports an empty mesh. For a shape the numpy mesher rejects, pass `mesher="gmsh"`.
-<!-- verified: cylinder ri 20 ro 15 -> no elements (mesher="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; numpy guard: structured.cylinder.HEXAHEDRON_FLOOR, test_cylinder_profiles.py::test_profile_cylinder_guard; test_agent_skill.py::test_skill_behaviour_claims -->
+reports an empty mesh. For a shape the numpy backend rejects, pass `backend="gmsh"`.
+<!-- verified: cylinder ri 20 ro 15 -> no elements (backend="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; numpy guard: structured.cylinder.HEXAHEDRON_FLOOR, test_cylinder_profiles.py::test_profile_cylinder_guard; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## Marker names and tags differ between shapes
 
@@ -187,7 +187,7 @@ cylinder's floor or roof adds markers (and, before 2.0, moved the volume's tag i
 
 **What happens:** the elements are flattened across the slab: worst `minSICN` 0.08 for
 `slab(lz=0.1, dx=0.25)`.
-**Why:** `dx` sets both gmsh's minimum and maximum element size. This is the `mesher="gmsh"`
+**Why:** `dx` sets both gmsh's minimum and maximum element size. This is the `backend="gmsh"`
 behaviour: the default numpy slab puts at least one cell across, so its cells are thin but valid.
 **Do instead:** keep `dx` at most the thinnest dimension; for a thin sheet with an exact number of
 elements across it, use a structured mesh from the solver.

@@ -1,5 +1,5 @@
-"""The 2D LV section: the numpy mesher (one block in depth and angle, triangles or
-quadrilaterals), and its agreement with the gmsh mesher."""
+"""The 2D LV section: the numpy backend (one block in depth and angle, triangles or
+quadrilaterals), and its agreement with the gmsh backend."""
 
 import importlib.util
 import math
@@ -185,24 +185,24 @@ def test_lv2d_bad_arguments(kwargs, parameter):
         structured.lv_ellipsoid_2D(**kwargs)
 
 
-def test_lv2d_default_mesher_and_dispatch(tmp_path):
+def test_lv2d_default_backend_and_dispatch(tmp_path):
     """The default stays gmsh (triangles); quadrilaterals select numpy; gmsh quadrilaterals
     raise."""
     with pytest.raises(ValueError, match="numpy"):
-        cgc.lv_ellipsoid_2D(tmp_path / "a.msh", cell_type="quadrilateral", mesher="gmsh")
+        cgc.lv_ellipsoid_2D(tmp_path / "a.msh", cell_type="quadrilateral", backend="gmsh")
     path = cgc.lv_ellipsoid_2D(tmp_path / "q.msh", cell_type="hexahedron")
     text = path.read_text()
     assert " 3 " in text.split("$Elements")[1]  # a quadrilateral element
-    path = cgc.lv_ellipsoid_2D(tmp_path / "t.msh", cell_type="tetrahedron", mesher="numpy")
+    path = cgc.lv_ellipsoid_2D(tmp_path / "t.msh", cell_type="tetrahedron", backend="numpy")
     assert path.exists()
 
 
 @needs_gmsh
 def test_lv2d_default_is_gmsh(tmp_path):
-    """Without a mesher the file is gmsh's: its Netgen/Delaunay triangles are not the
+    """Without a backend the file is gmsh's: its Netgen/Delaunay triangles are not the
     structured mesh's (the structured one has the cell count below)."""
     default = gmsh_group_measures(cgc.lv_ellipsoid_2D(tmp_path / "d.msh"))
-    gmsh_ = gmsh_group_measures(cgc.lv_ellipsoid_2D(tmp_path / "g.msh", mesher="gmsh"))
+    gmsh_ = gmsh_group_measures(cgc.lv_ellipsoid_2D(tmp_path / "g.msh", backend="gmsh"))
     assert default == gmsh_
 
 
@@ -210,10 +210,10 @@ def test_lv2d_default_is_gmsh(tmp_path):
 @pytest.mark.parametrize("size", [3.0, 1.5])
 def test_lv2d_matches_gmsh(size, tmp_path):
     numpy_groups = gmsh_group_measures(
-        cgc.lv_ellipsoid_2D(tmp_path / "n.msh", mesher="numpy", psize_ref=size)
+        cgc.lv_ellipsoid_2D(tmp_path / "n.msh", backend="numpy", psize_ref=size)
     )
     gmsh_groups = gmsh_group_measures(
-        cgc.lv_ellipsoid_2D(tmp_path / "g.msh", mesher="gmsh", psize_ref=size)
+        cgc.lv_ellipsoid_2D(tmp_path / "g.msh", backend="gmsh", psize_ref=size)
     )
     assert numpy_groups.keys() == gmsh_groups.keys()
     assert set(numpy_groups) == {(d, t, n) for n, (d, t) in LV_2D_MARKERS.items()}

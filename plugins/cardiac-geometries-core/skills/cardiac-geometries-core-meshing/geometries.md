@@ -43,14 +43,14 @@ x axis. A point at angle `mu` lies at x = `r_long` cos(`mu`), at a distance
   wall open at the apex; that surface is marked `APEX` (2, 9). Before 2.0 such an LV shifted the
   surface markers (`EPI` held the open apex, `BASE` the epicardium, `ENDO` the base) and its
   surfaces were not the ellipsoids above.
-- The LVs are unstructured gmsh tetrahedra by default. `mesher="numpy"` (2.0 and later, no gmsh
-  needed; `geo lv-ellipsoid --mesher numpy`) makes a structured mesh: a wall of cells about
+- The LVs are unstructured gmsh tetrahedra by default. `backend="numpy"` (2.0 and later, no gmsh
+  needed; `geo lv-ellipsoid --backend numpy`) makes a structured mesh: a wall of cells about
   `psize_ref` (or `psize / ndiv`) in size from the base to an O-grid cap on the apex, split into
   tetrahedra or kept as hexahedra with `cell_type="hexahedron"` (which picks numpy by itself).
   Its surface nodes lie on the ellipsoids exactly (`order=2` too), every marked facet points out
   of the volume, and its `ENDORING` and `EPIRING` are the base's edges. It needs both apexes on
   the axis or both off it (a `NotImplementedError` otherwise), and an open apex at least 0.05 of
-  the base's radius (a `ValueError` otherwise); `mesher="gmsh"` meshes both. Open apexes near
+  the base's radius (a `ValueError` otherwise); `backend="gmsh"` meshes both. Open apexes near
   that limit give thin cells at the rim: tetrahedra with a worst scaled Jacobian of about 0.04
   to 0.06 (hexahedra about 0.8).
 
@@ -70,11 +70,11 @@ defaults (`a` 2) give an LV about 2.7 long and 1.8 across.
 
 `lv_ellipsoid_2D` makes the half cross-section in the plane z = 0 (y ≤ 0) with triangles, for a 2D
 axisymmetric model; its markers are points and curves ([the table](#markers)). It is gmsh's
-unstructured triangles by default. `mesher="numpy"` (no gmsh needed; `geo lv-ellipsoid-2d --mesher
+unstructured triangles by default. `backend="numpy"` (no gmsh needed; `geo lv-ellipsoid-2d --backend
 numpy`) makes a structured mesh of cells of about `psize_ref`, split into triangles, or kept as
-quadrilaterals with `cell_type="quadrilateral"` (hexahedron means the same; this picks numpy by
-itself, and `mesher="gmsh"` with it raises `ValueError`). Its `order` is 1 or 2, and its
-surfaces and `ENDORING`/`EPIRING` points are exact.
+quadrilaterals with `cell_type="quadrilateral"` (hexahedron means the same, and the CLI's
+`--cell-type hex`; this picks numpy by itself, and `backend="gmsh"` with it raises
+`ValueError`). Its `order` is 1 or 2, and its surfaces and `ENDORING`/`EPIRING` points are exact.
 
 ## Both ventricles
 
@@ -98,10 +98,10 @@ surfaces and `ENDORING`/`EPIRING` points are exact.
 the Niederer et al. 2011 electrophysiology benchmark in mm. `X0` is the face at x = 0, `X1` the face
 at x = `lx`, and so on for `Y0`, `Y1`, `Z0`, `Z1`. No region inside is marked: select a stimulus
 region (the benchmark's 1.5 mm cube at the corner at the origin) by coordinates in the solver
-([meshes.md](meshes.md) has a meshio example). By default (`mesher="numpy"`, no gmsh needed) the slab is a
+([meshes.md](meshes.md) has a meshio example). By default (`backend="numpy"`, no gmsh needed) the slab is a
 structured grid of `ceil(l / dx)` cells per direction, at least one, split into tetrahedra; pass
-`cell_type="hexahedron"` to keep the hexahedra (`geo slab --cell-type hexahedron`). `mesher="gmsh"`
-(`--mesher gmsh`) makes the unstructured gmsh tetrahedra instead, a slab about `lz / dx` elements
+`cell_type="hexahedron"` to keep the hexahedra (`geo slab --cell-type hex`). `backend="gmsh"`
+(`--backend gmsh`) makes the unstructured gmsh tetrahedra instead, a slab about `lz / dx` elements
 thick having that many only on average, and allows orders above 2. `slab_in_bath` puts such a slab inside a
 bath box that extends `bx`, `by`, `bz` beyond it on each side (defaults 0, 0, 0.1: bath only above
 and below), with the volumes `Myocardium` and `Bath`. With a zero margin the bath has no side faces
@@ -132,15 +132,15 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   `INSIDE_BOTTOM` and `INSIDE_TOP` where there is a floor or roof; before 2.0 plain `cylinder` put
   its inner floor and roof into `INSIDE`); an open end's rim is `TOP` or `BOTTOM`. An inner radius
   of 0, or a floor and roof that fill the height, give a solid cylinder without `INSIDE` markers.
-- All five cylinders are structured by default (`mesher="numpy"`, 2.0 and later, no gmsh
+- All five cylinders are structured by default (`backend="numpy"`, 2.0 and later, no gmsh
   needed): an O-grid (a centre square and a ring of blocks) in each cross-section, extruded along
   z, with cells of about `char_length`, split into tetrahedra or kept as hexahedra with
-  `cell_type="hexahedron"` (`geo cylinder --cell-type hexahedron`). `mesher="gmsh"`
-  (`--mesher gmsh`) makes unstructured gmsh tetrahedra, also of orders above 2. Both write the
+  `cell_type="hexahedron"` (`geo cylinder --cell-type hex`). `backend="gmsh"`
+  (`--backend gmsh`) makes unstructured gmsh tetrahedra, also of orders above 2. Both write the
   same markers. In the numpy mesh each flat and each curved part (a fillet joins its arc) gets
   at least one cell along it, so a short flat (a flat-face distance close to the radius) makes
   thin cells through the whole wall and height.
-- A quality guard in the numpy mesher only (2.0; `mesher="gmsh"` meshes these shapes). Inner
+- A quality guard in the numpy backend only (2.0; `backend="gmsh"` meshes these shapes). Inner
   and outer flats at very different angular positions (very different flat-face distance /
   radius ratios), or a flat close to the centre, fold or flatten the wall's cells at the flats'
   ends. `cylinder_racetrack`, `cylinder_D_shaped` and `cylinder_cut` then raise a `ValueError`
@@ -187,16 +187,16 @@ between functions and between variants.
 | `cylinder_cut` with floor only | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
 
 - Every cylinder marker has a fixed tag (2.0 and later), the same in all five functions and both
-  meshers. Before 2.0 the cylinders other than `cylinder` numbered their markers in turn, and
+  backends. Before 2.0 the cylinders other than `cylinder` numbered their markers in turn, and
   `cylinder_racetrack` split each curved and flat side into two numbered groups.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
 - `ENDOPT` and `EPIPT` are the LV's apex points (with an open apex, its rim's points at theta = 0,
   in the plane z = 0).
-  With `mesher="gmsh"` `ENDORING` and `EPIRING` are **not** the base's edges: they hold meridian
-  curves from apex to base ([gotchas.md](gotchas.md)); with `mesher="numpy"` they are.
-<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both meshers (test_cylinder_profiles.py checks the gmsh files' groups against them) -->
+  With `backend="gmsh"` `ENDORING` and `EPIRING` are **not** the base's edges: they hold meridian
+  curves from apex to base ([gotchas.md](gotchas.md)); with `backend="numpy"` they are.
+<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both backends (test_cylinder_profiles.py checks the gmsh files' groups against them) -->
 
 ## Defaults that differ between Python and `geo`
 

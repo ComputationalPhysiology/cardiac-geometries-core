@@ -204,7 +204,7 @@ def test_cylinder_matches_gmsh(shape, tmp_path):
             function(
                 mesh_name=tmp_path / "gmsh.msh",
                 char_length=size,
-                mesher="gmsh",
+                backend="gmsh",
                 verbose=False,
                 **gmsh_shape(name, kwargs),
             )
@@ -280,4 +280,6 @@ def test_cylinder_writes_numpy_by_default(tmp_path):
     lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
     assert {int(line.split()[1]) for line in lines} == {3, 5}  # quadrilaterals and hexahedra
     with pytest.raises(ValueError, match="numpy"):
-        cgc.cylinder_elliptical(mesh_name=tmp_path / "e.msh", cell_type="hexahedron", mesher="gmsh")
+        cgc.cylinder_elliptical(
+            mesh_name=tmp_path / "e.msh", cell_type="hexahedron", backend="gmsh"
+        )

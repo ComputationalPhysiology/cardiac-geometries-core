@@ -15,7 +15,7 @@ def prolate_lv_ellipsoid_flat_base(
     ndiv: float = 1.0,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ) -> Path:
     """Create an LV ellipsoid with flat base
     in prolate spheroidal coordinates
@@ -40,7 +40,7 @@ def prolate_lv_ellipsoid_flat_base(
         Order of the mesh elements, by default 1
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
@@ -63,7 +63,7 @@ def prolate_lv_ellipsoid_flat_base(
         psize=psize,
         order=order,
         cell_type=cell_type,
-        mesher=mesher,
+        backend=backend,
     )
 
 
@@ -79,7 +79,7 @@ def prolate_lv_ellipsoid(
     mu_base_epi=-math.acos(5 / 20),
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ) -> Path:
     """Create an LV ellipsoid in prolate spheroidal coordinates
 
@@ -107,7 +107,7 @@ def prolate_lv_ellipsoid(
         Order of the mesh elements, by default 1
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
@@ -132,7 +132,7 @@ def prolate_lv_ellipsoid(
         psize_ref=psize_ref,
         order=order,
         cell_type=cell_type,
-        mesher=mesher,
+        backend=backend,
     )
 
 
@@ -140,12 +140,12 @@ def create_benchmark_geometry_land15(
     mesh_name: str | Path = "",
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """The LV of the Land et al. 2015 cardiac mechanics benchmark: :func:`lv_ellipsoid_flat_base`
-    with its defaults. ``cell_type`` and ``mesher`` as in :func:`lv_ellipsoid`."""
+    with its defaults. ``cell_type`` and ``backend`` as in :func:`lv_ellipsoid`."""
     return lv_ellipsoid_flat_base(
-        mesh_name=mesh_name, order=order, cell_type=cell_type, mesher=mesher
+        mesh_name=mesh_name, order=order, cell_type=cell_type, backend=backend
     )
 
 
@@ -160,7 +160,7 @@ def lv_ellipsoid_flat_base(
     ndiv: float = 1.0,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ) -> Path:
     """Create an LV ellipsoids with a flat base
 
@@ -186,7 +186,7 @@ def lv_ellipsoid_flat_base(
         Order of the mesh elements, by default 1
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
@@ -211,7 +211,7 @@ def lv_ellipsoid_flat_base(
         mu_apex_epi=mu_apex_epi,
         order=order,
         cell_type=cell_type,
-        mesher=mesher,
+        backend=backend,
     )
 
 
@@ -229,7 +229,7 @@ def lv_ellipsoid(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ) -> Path:
     """Create general LV ellipsoid
 
@@ -257,15 +257,15 @@ def lv_ellipsoid(
         Angle for the epicardial apex, by default -math.acos(5 / 20)
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default True
-        (only used with mesher="gmsh")
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "gmsh" (unstructured tetrahedra; the default) or "numpy" (structured, no gmsh
-        needed). Hexahedra need "numpy". The numpy mesher needs both apexes on the axis
+        needed). Hexahedra need "numpy". The numpy backend needs both apexes on the axis
         (sin(mu_apex) = 0) or both off it.
 
     An apex off the axis leaves the wall open there: that surface is marked APEX (2, 9).
@@ -275,8 +275,10 @@ def lv_ellipsoid(
     Path
         Path to the generated gmsh file
     """
-    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="gmsh", tdim=3, order=order)
-    if mesher == "gmsh":
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="gmsh", tdim=3, order=order
+    )
+    if backend == "gmsh":
         return _lv_ellipsoid_gmsh(
             mesh_name,
             r_short_endo,
@@ -489,7 +491,7 @@ def lv_ellipsoid_2D(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ) -> Path:
     """Create the half cross-section of the general LV ellipsoid, in the plane z = 0
 
@@ -517,14 +519,14 @@ def lv_ellipsoid_2D(
         Angle for the epicardial apex, by default -math.acos(5 / 20)
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default False
-        (only used with mesher="gmsh")
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" (or "triangle") or "hexahedron" (or "quadrilateral"), by default
         "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "gmsh" (unstructured triangles; the default) or "numpy" (structured, no gmsh
         needed). Quadrilaterals need "numpy".
 
@@ -533,8 +535,10 @@ def lv_ellipsoid_2D(
     Path
         Path to the generated gmsh file
     """
-    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="gmsh", tdim=2, order=order)
-    if mesher == "gmsh":
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="gmsh", tdim=2, order=order
+    )
+    if backend == "gmsh":
         return _lv_ellipsoid_2D_gmsh(
             mesh_name,
             r_short_endo,

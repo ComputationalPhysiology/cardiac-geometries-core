@@ -68,7 +68,7 @@ COARSE: dict[str, dict[str, Any]] = {
     "create_benchmark_geometry_land15": {},
     "lv_ellipsoid_2D": {},
     "biv_ellipsoid": {"char_length": 0.8},
-    "slab": {"dx": 3.0, "mesher": "gmsh"},
+    "slab": {"dx": 3.0, "backend": "gmsh"},
     "slab_in_bath": {"dx": 0.05, "bx": 0.1, "by": 0.1},
     "cylinder": {"verbose": False},
     "cylinder_racetrack": {"verbose": False},
@@ -666,20 +666,20 @@ def test_skill_behaviour_claims(tmp_path):
         gmsh.option.setNumber("General.Verbosity", 0)
         gmsh.model.add("mine")
         models = gmsh.model.list()
-        _quiet(cardiac_geometries_core.slab, tmp_path / "a.msh", dx=3.0, mesher="gmsh")
+        _quiet(cardiac_geometries_core.slab, tmp_path / "a.msh", dx=3.0, backend="gmsh")
         assert gmsh.isInitialized(), "a geometry call ends the caller's gmsh session again"
         assert gmsh.model.list() == models and gmsh.model.getCurrent() == "mine"
         assert gmsh.option.getNumber("General.Verbosity") == 0
     finally:
         gmsh.finalize()
 
-    path = _quiet(cardiac_geometries_core.slab, tmp_path / "b.vtk", dx=3.0, mesher="gmsh")
+    path = _quiet(cardiac_geometries_core.slab, tmp_path / "b.vtk", dx=3.0, backend="gmsh")
     assert path.suffix == ".msh"
 
     with pytest.raises(ValueError, match="inner_radius"):
         cardiac_geometries_core.cylinder(tmp_path / "c.msh", inner_radius=20, outer_radius=15)
     path = cardiac_geometries_core.cylinder(
-        tmp_path / "c.msh", inner_radius=20, outer_radius=15, verbose=False, mesher="gmsh"
+        tmp_path / "c.msh", inner_radius=20, outer_radius=15, verbose=False, backend="gmsh"
     )
     gmsh.initialize()
     gmsh.open(str(path))
@@ -703,7 +703,7 @@ def test_skill_behaviour_claims(tmp_path):
     with pytest.MonkeyPatch.context() as m:
         m.setattr(gmsh.model.mesh, "generate", fail)
         with pytest.raises(RuntimeError, match="meshing failed"):
-            _quiet(cardiac_geometries_core.slab, tmp_path / "f.msh", dx=3.0, mesher="gmsh")
+            _quiet(cardiac_geometries_core.slab, tmp_path / "f.msh", dx=3.0, backend="gmsh")
     assert not gmsh.isInitialized(), "a failed call leaves gmsh initialized again"
     lv = dict(r_short_endo=7.0, r_short_epi=10.0, r_long_endo=17.0, r_long_epi=20.0, psize_ref=3.0)
     cardiac_geometries_core.lv_ellipsoid(tmp_path / "g.msh", **lv)
@@ -766,7 +766,7 @@ def test_skill_lv_and_biv_claims(tmp_path):
     assert _group_x_range(flat, "EPIRING") > 20, "EPIRING is now the base ring"
     assert _group_x_range(flat, "ENDORING") > 20, "ENDORING is now the base ring"
     assert _outward(angled, "ENDO")[0] == 0, "lv_ellipsoid's triangles now point out"
-    structured = cardiac_geometries_core.lv_ellipsoid_flat_base(tmp_path / "n.msh", mesher="numpy")
+    structured = cardiac_geometries_core.lv_ellipsoid_flat_base(tmp_path / "n.msh", backend="numpy")
     for name in ("ENDORING", "EPIRING"):
         assert _group_x_range(structured, name) < 1e-9, f"numpy {name} is no longer the base ring"
     for name in ("ENDO", "EPI", "BASE"):
@@ -776,7 +776,7 @@ def test_skill_lv_and_biv_claims(tmp_path):
     assert out == total, "lv_ellipsoid_flat_base's triangles no longer all point out"
     assert (
         _outward(
-            cardiac_geometries_core.cylinder(tmp_path / "c.msh", verbose=False, mesher="gmsh"),
+            cardiac_geometries_core.cylinder(tmp_path / "c.msh", verbose=False, backend="gmsh"),
             "INSIDE",
         )[0]
         == 0
@@ -816,7 +816,7 @@ def test_skill_mesh_numbers(tmp_path):
         path = cardiac_geometries_core.lv_ellipsoid(tmp_path / "lv.msh", psize_ref=psize, **lv)
         check("`lv_ellipsoid`, radii 7/10/17/20", f"`psize_ref` {psize}", path)
     for dx in (1, 0.5):
-        path = _quiet(cardiac_geometries_core.slab, tmp_path / "slab.msh", dx=dx, mesher="gmsh")
+        path = _quiet(cardiac_geometries_core.slab, tmp_path / "slab.msh", dx=dx, backend="gmsh")
         check("`slab` 20 × 7 × 3", f"`dx` {dx}", path)
     path = _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "biv.msh")
     check("`biv_ellipsoid`, defaults", "`char_length` 0.4", path)

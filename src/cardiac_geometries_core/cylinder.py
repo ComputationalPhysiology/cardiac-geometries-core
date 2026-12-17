@@ -10,7 +10,7 @@ from .structured.cylinder import MARKERS as CYLINDER_MARKERS
 logger = logging.getLogger(__name__)
 
 # The fixed tags of the markers of `cylinder` and `cylinder_elliptical`, shared with the
-# numpy mesher.
+# numpy backend.
 CYLINDER_TAGS = {name: tag for name, (_, tag) in CYLINDER_MARKERS.items()}
 
 
@@ -25,7 +25,7 @@ def cylinder(
     verbose: bool = True,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """Create a thick cylindrical shell (hollow cylinder) mesh using GMSH,
     with optional flat caps on the top and bottom.
@@ -48,13 +48,13 @@ def cylinder(
         Characteristic length of the mesh, default is 10.0
     verbose : bool
         If True, GMSH will print messages to the console, default is True
-        (only used with mesher="gmsh")
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     The surfaces are marked INSIDE (1), OUTSIDE (2), TOP (3), BOTTOM (4), and the cavity's
@@ -66,10 +66,10 @@ def cylinder(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _cylinder_gmsh(
             mesh_name,
             inner_radius,
@@ -247,7 +247,7 @@ def cylinder_racetrack(
     verbose: bool = True,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """Create a racetrack-shaped thick cylindrical shell mesh.
 
@@ -273,13 +273,13 @@ def cylinder_racetrack(
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
         If True, GMSH will print messages to the console, default is True
-        (only used with mesher="gmsh").
+        (only used with backend="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     The surfaces are marked INSIDE_CURVED (8), INSIDE_FLAT (9), OUTSIDE_CURVED (10),
@@ -290,10 +290,10 @@ def cylinder_racetrack(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _cylinder_racetrack_gmsh(
             mesh_name,
             inner_radius,
@@ -439,7 +439,7 @@ def cylinder_D_shaped(
     verbose: bool = True,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """Create a thick D-shaped cylindrical shell mesh, optionally closed with a roof and
     floor.
@@ -468,13 +468,13 @@ def cylinder_D_shaped(
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
         If True, GMSH will print messages to the console, default is True
-        (only used with mesher="gmsh").
+        (only used with backend="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     The surfaces are marked INSIDE_CURVED (8), INSIDE_FLAT (9), OUTSIDE_CURVED (10),
@@ -487,10 +487,10 @@ def cylinder_D_shaped(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _cylinder_D_shaped_gmsh(
             mesh_name,
             inner_radius,
@@ -886,7 +886,7 @@ def cylinder_cut(
     verbose: bool = True,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """
     Create a unified cylindrical shell mesh (Racetrack or D-Shaped) with filleted corners.
@@ -919,13 +919,13 @@ def cylinder_cut(
         Target mesh size.
     verbose : bool
         If True, GMSH will print messages to the console, by default True
-        (only used with mesher="gmsh").
+        (only used with backend="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     The markers are those of `cylinder_D_shaped`; the fillets are part of INSIDE_CURVED and
@@ -936,10 +936,10 @@ def cylinder_cut(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _cylinder_cut_gmsh(
             mesh_name,
             mode,
@@ -1097,7 +1097,7 @@ def cylinder_elliptical(
     verbose: bool = True,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """
     Create a thick cylindrical shell which can be circular or elliptical.
@@ -1122,13 +1122,13 @@ def cylinder_elliptical(
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
         If True, GMSH will print messages to the console, default is True.
-        (only used with mesher="gmsh")
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     The markers are those of `cylinder`: INSIDE (1), OUTSIDE (2), TOP (3), BOTTOM (4),
@@ -1139,10 +1139,10 @@ def cylinder_elliptical(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _cylinder_elliptical_gmsh(
             mesh_name,
             inner_radius_x,

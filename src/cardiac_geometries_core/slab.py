@@ -14,7 +14,7 @@ def slab(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    mesher: str | None = None,
+    backend: str | None = None,
 ):
     """Create a slab mesh
 
@@ -35,13 +35,13 @@ def slab(
         Characteristic length of the mesh, by default 1.0
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default False
-        (only used with mesher="gmsh")
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
-        mesher="gmsh" also higher orders.
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
     cell_type : str, optional
         "tetrahedron" or "hexahedron", by default "tetrahedron"
-    mesher : str, optional
+    backend : str, optional
         "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     Returns
@@ -49,10 +49,10 @@ def slab(
     Path
         Path to the mesh file
     """
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default="numpy", tdim=3, order=order
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
     )
-    if mesher == "gmsh":
+    if backend == "gmsh":
         return _slab_gmsh(mesh_name, lx, ly, lz, dx, verbose, order)
 
     from .structured import slab as structured_slab, write_msh

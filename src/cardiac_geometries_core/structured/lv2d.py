@@ -74,7 +74,7 @@ def lv_ellipsoid_2D(
         ValueError: on bad dimensions (naming the argument), an unknown cell type or an
             order other than 1 or 2.
     """
-    cell_type, _ = utils.resolve_mesher(cell_type, "numpy", "numpy", tdim=2, order=order)
+    cell_type, _ = utils.resolve_backend(cell_type, "numpy", "numpy", tdim=2, order=order)
     endo = Surface(r_long_endo, r_short_endo, mu_apex_endo, mu_base_endo)
     epi = Surface(r_long_epi, r_short_epi, mu_apex_epi, mu_base_epi)
     _check(endo, epi, psize_ref)
