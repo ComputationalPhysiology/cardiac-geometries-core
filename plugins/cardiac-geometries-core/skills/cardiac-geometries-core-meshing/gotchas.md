@@ -115,14 +115,15 @@ is far below the others (around 0.1 or less), try a slightly different `char_len
 **What happens:** a boundary condition on `ENDORING` or `EPIRING` acts along the whole length of the
 ventricle, from apex to base, not on the base's edge.
 **Why:** in `lv_ellipsoid` and `lv_ellipsoid_flat_base` (and the functions built on them) meshed
-with gmsh (the default) these markers hold the endocardial and epicardial meridian curves along the four seams of the revolution,
-plus one radial line on the base, not the circles where the base meets the endocardium and the
-epicardium.
+with gmsh (the default) each of these markers mixes curves from the seams of the revolution:
+`EPIRING` holds one epicardial and three endocardial meridians (apex to base), and `ENDORING` the
+radial base line in the plane z = 0 and three epicardial meridians. Neither holds the circles where
+the base meets the endocardium and the epicardium.
 **Do instead:** pass `mesher="numpy"` (2.0 and later), whose `ENDORING` and `EPIRING` are the
 edges `BASE` shares with `ENDO` and `EPI`; or take the base rings from the gmsh mesh: the nodes of
-`BASE` at the endocardial and epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`). The apex points `ENDOPT` and
-`EPIPT` are correct.
-<!-- verified: per curve of the groups (gmsh 4.15.2, 7/10/17/20): EPIRING curve 4 spans x -5..20 with r 0..9.99 (the whole epicardial meridian), curves 9/26/43 x -5..17 r 0..7; ENDORING curve 2 is the radial base line (x -5, r 6.69..9.68), curves 7/24/41 span x -5..20; same in lv_ellipsoid; test_agent_skill.py::test_skill_behaviour_claims -->
+`BASE` at the endocardial and epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`).
+The apex points `ENDOPT` and `EPIPT` are correct.
+<!-- verified: per curve of the groups (gmsh 4.15.2, 7/10/17/20; the entity bounding boxes in tests/structured/lv_gmsh_models.json): EPIRING curve 4 spans x -5..20 with r 0..9.99 (the whole epicardial meridian), curves 9/26/43 x -5..17 r 0..7; ENDORING curve 2 is the radial base line (x -5, r 6.69..9.68), curves 7/24/41 span x -5..20; same in lv_ellipsoid; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## Surface triangles point different ways
 

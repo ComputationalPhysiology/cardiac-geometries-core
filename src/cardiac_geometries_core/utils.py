@@ -50,7 +50,8 @@ def resolve_mesher(
     mesher : str, optional
         "numpy" or "gmsh"; None means ``default``.
     default : str
-        The mesher to use when ``mesher`` is None.
+        The mesher to use when ``mesher`` is None, except for hexahedra (quadrilaterals),
+        which always use "numpy" then.
     tdim : int
         Dimension of the mesh, 2 or 3.
     order : int, optional
@@ -71,10 +72,11 @@ def resolve_mesher(
     cell_types = _CELL_TYPES[tdim]
     if cell_type not in cell_types:
         raise ValueError(f"cell_type must be one of {sorted(cell_types)}, got {cell_type!r}")
-    mesher = default if mesher is None else mesher
+    resolved = cell_types[cell_type]
+    if mesher is None:  # only numpy makes hexahedra (quadrilaterals)
+        mesher = "numpy" if resolved in ("hexahedron", "quadrilateral") else default
     if mesher not in MESHERS:
         raise ValueError(f"mesher must be one of {list(MESHERS)}, got {mesher!r}")
-    resolved = cell_types[cell_type]
     if mesher == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
         raise ValueError(
             f"cell_type={cell_type!r} needs mesher='numpy': gmsh makes only simplices here"

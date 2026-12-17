@@ -102,5 +102,11 @@ def test_resolve_mesher():
     assert resolve_mesher("tetrahedron", "numpy", "gmsh", 2) == ("triangle", "numpy")
     assert resolve_mesher("hexahedron", None, "numpy", 2) == ("quadrilateral", "numpy")
     assert resolve_mesher("quadrilateral", None, "numpy", 2) == ("quadrilateral", "numpy")
+    # hexahedra (quadrilaterals) pick numpy whatever the generator's default mesher
+    assert resolve_mesher("hexahedron", None, "gmsh", 3) == ("hexahedron", "numpy")
+    assert resolve_mesher("quadrilateral", None, "gmsh", 2) == ("quadrilateral", "numpy")
+    assert resolve_mesher("hexahedron", None, "gmsh", 2) == ("quadrilateral", "numpy")
+    with pytest.raises(ValueError, match="numpy"):
+        resolve_mesher("hexahedron", "gmsh", "gmsh", 3)
     with pytest.raises(ValueError, match="numpy"):
         resolve_mesher("quadrilateral", "gmsh", "numpy", 2)

@@ -275,11 +275,7 @@ def lv_ellipsoid(
     Path
         Path to the generated gmsh file
     """
-    # Hexahedra only come from numpy: cell_type="hexahedron" alone picks it.
-    default = "numpy" if cell_type == "hexahedron" else "gmsh"
-    cell_type, mesher = utils.resolve_mesher(
-        cell_type, mesher, default=default, tdim=3, order=order
-    )
+    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="gmsh", tdim=3, order=order)
     if mesher == "gmsh":
         return _lv_ellipsoid_gmsh(
             mesh_name,

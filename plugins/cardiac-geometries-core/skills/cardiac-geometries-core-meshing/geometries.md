@@ -50,7 +50,9 @@ x axis. A point at angle `mu` lies at x = `r_long` cos(`mu`), at a distance
   Its surface nodes lie on the ellipsoids exactly (`order=2` too), every marked facet points out
   of the volume, and its `ENDORING` and `EPIRING` are the base's edges. It needs both apexes on
   the axis or both off it (a `NotImplementedError` otherwise), and an open apex at least 0.05 of
-  the base's radius (a `ValueError` otherwise); `mesher="gmsh"` meshes both.
+  the base's radius (a `ValueError` otherwise); `mesher="gmsh"` meshes both. Open apexes near
+  that limit give thin cells at the rim: tetrahedra with a worst scaled Jacobian of about 0.04
+  to 0.06 (hexahedra about 0.8).
 
 `lv_ellipsoid_flat_base` takes the same radii and `quota_base`, the x of the base plane (default
 -5), and puts the apex at +x: with its defaults the endocardial apex is at x = 17, the epicardial at
@@ -185,7 +187,8 @@ between functions and between variants.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
-- `ENDOPT` and `EPIPT` are the LV's apex points (with an open apex, its rim's points at y = 0).
+- `ENDOPT` and `EPIPT` are the LV's apex points (with an open apex, its rim's points at theta = 0,
+  in the plane z = 0).
   With `mesher="gmsh"` `ENDORING` and `EPIRING` are **not** the base's edges: they hold meridian
   curves from apex to base ([gotchas.md](gotchas.md)); with `mesher="numpy"` they are.
 <!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both meshers (test_cylinder_profiles.py checks the gmsh files' groups against them) -->

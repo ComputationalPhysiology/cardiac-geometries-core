@@ -29,8 +29,8 @@ mesher_option = click.option(
     type=click.Choice(["numpy", "gmsh"]),
     help=(
         "Which mesher to use: numpy (structured, no gmsh needed) or gmsh. "
-        "Default: numpy for the slab and the cylinders, gmsh for the LV (numpy with "
-        "--cell-type hexahedron)."
+        "Default: numpy for the slab and the cylinders, gmsh for the LV; numpy whenever "
+        "--cell-type is hexahedron."
     ),
 )
 

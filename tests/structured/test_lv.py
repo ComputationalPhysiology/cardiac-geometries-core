@@ -4,6 +4,7 @@ gmsh mesher's APEX marker for an open apex."""
 import importlib
 import importlib.util
 import inspect
+import json
 import math
 import platform
 from pathlib import Path
@@ -278,6 +279,43 @@ def element_counts(path):
         gmsh.finalize()
 
 
+def gmsh_model(function, path):
+    """What the gmsh LV body builds before meshing: {"dim tag name": the bounding boxes of the
+    group's entities (sorted, rounded to 1e-9)} and the number of entities per dimension.
+    Meshing is skipped (gmsh.model.mesh.generate records instead), so this is fast and the
+    same on every platform."""
+    import gmsh
+
+    from cardiac_geometries_core import utils
+
+    model = {}
+
+    def record(dim=3):
+        for d, t in gmsh.model.getPhysicalGroups():
+            entities = gmsh.model.getEntitiesForPhysicalGroup(d, t)
+            boxes = [[round(v, 9) + 0.0 for v in gmsh.model.getBoundingBox(d, e)] for e in entities]
+            model[f"{d} {t} {gmsh.model.getPhysicalName(d, t)}"] = sorted(boxes)
+        model["entities per dimension"] = [len(gmsh.model.getEntities(d)) for d in range(4)]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(gmsh.model.mesh, "generate", record)
+        patch.setattr(utils, "set_order", lambda order: None)
+        function(path)
+    return model
+
+
+@needs_gmsh
+@pytest.mark.parametrize("name", ["lv_ellipsoid", "lv_ellipsoid_flat_base", "prolate_lv_ellipsoid"])
+def test_lv_gmsh_model_unchanged(name, tmp_path):
+    """The gmsh LV bodies build the same model as before this branch (pinned from f5e23b6,
+    identical to main's 1.7.0): the same groups, entities and geometry, on any platform."""
+    pinned = json.loads((Path(__file__).parent / "lv_gmsh_models.json").read_text())[name]
+    model = gmsh_model(getattr(cgc, name), tmp_path / "lv.msh")
+    assert model.keys() == pinned.keys()
+    for key, value in pinned.items():
+        assert np.allclose(model[key], value, rtol=0, atol=1e-8), (key, model[key], value)
+
+
 # Where the counts below were pinned. gmsh's meshes differ between its versions, between
 # platforms (about 1% between arm64 and x86_64) and with Netgen, so compare only there.
 PINNED_ON = ("4.15.2", "aarch64", True)
@@ -313,9 +351,11 @@ def gmsh_groups(path):
         gmsh.option.setNumber("General.Verbosity", 0)
         gmsh.merge(Path(path).as_posix())
         return {
-            (dim, tag, gmsh.model.getPhysicalName(dim, tag)): gmsh.model.mesh.getNodesForPhysicalGroup(
-                dim, tag
-            )[1].reshape(-1, 3)
+            (
+                dim,
+                tag,
+                gmsh.model.getPhysicalName(dim, tag),
+            ): gmsh.model.mesh.getNodesForPhysicalGroup(dim, tag)[1].reshape(-1, 3)
             for dim, tag in gmsh.model.getPhysicalGroups()
         }
     finally:

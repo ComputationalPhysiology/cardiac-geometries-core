@@ -180,7 +180,9 @@ def lv_blocks(
     n_quarter = cells_along(0.5 * math.pi * base_radius, size, even=True)  # theta = 0 a node
     zero = np.zeros(1)
     thickness = float(
-        np.linalg.norm(epi.point(np.array(epi.mu_base), zero) - endo.point(np.array(endo.mu_base), zero))
+        np.linalg.norm(
+            epi.point(np.array(epi.mu_base), zero) - endo.point(np.array(endo.mu_base), zero)
+        )
     )
     disc = circle(1.0)
 
@@ -217,10 +219,10 @@ def lv_blocks(
         n_radial = cells_along(ring_depth(disc) * fraction, (1 - fraction) / n_mu)
         blocks += ogrid_blocks(disc, n_quarter, n_radial, cap, faces, n_s=n_d)
 
-    peaks = {
-        name: tuple(float(c) for c in s.point(np.array(s.mu_apex), zero)[0])
-        for name, s in (("ENDOPT", endo), ("EPIPT", epi))
-    }
+    peaks = {}
+    for name, s in (("ENDOPT", endo), ("EPIPT", epi)):
+        x, y, z = (float(c) for c in s.point(np.array(s.mu_apex), zero)[0])
+        peaks[name] = (x, y, z)
     return blocks, peaks, not closed
 
 
