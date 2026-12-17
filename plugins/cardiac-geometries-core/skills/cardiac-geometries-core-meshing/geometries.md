@@ -105,19 +105,22 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   inner and the outer outline. By default it is the smallest gap between a flat face and its circle
   (radius minus flat-face distance); on each outline a larger value is reduced to just under that
   outline's gap without a warning.
-- `floor_thickness` and `roof_thickness` (1.4 and later; 0 leaves the end open) close the cylinder
-  with a solid floor and roof. They add the markers `INSIDE_BOTTOM` and `INSIDE_TOP`; in
-  `cylinder_racetrack`, `cylinder_D_shaped` and `cylinder_cut` they also move the volume's tag
-  (the table below). The cavity's surfaces, for a pressure, are the `INSIDE` markers (with
+- `floor_thickness` and `roof_thickness` (1.4 and later; 0 leaves the end open; not in
+  `cylinder_racetrack`) close the cylinder with a solid floor and roof. They add the markers
+  `INSIDE_BOTTOM` and `INSIDE_TOP` (before 2.0 they also moved the volume's tag in
+  `cylinder_D_shaped` and `cylinder_cut`). The cavity's surfaces, for a pressure, are the `INSIDE`
+  markers (`INSIDE_CURVED` and `INSIDE_FLAT` in the cylinders with flat sides; with
   `INSIDE_BOTTOM` and `INSIDE_TOP` where there is a floor or roof; before 2.0 plain `cylinder` put
   its inner floor and roof into `INSIDE`); an open end's rim is `TOP` or `BOTTOM`. An inner radius
   of 0, or a floor and roof that fill the height, give a solid cylinder without `INSIDE` markers.
-- `cylinder` and `cylinder_elliptical` are structured by default (`mesher="numpy"`, no gmsh
+- All five cylinders are structured by default (`mesher="numpy"`, 2.0 and later, no gmsh
   needed): an O-grid (a centre square and a ring of blocks) in each cross-section, extruded along
   z, with cells of about `char_length`, split into tetrahedra or kept as hexahedra with
   `cell_type="hexahedron"` (`geo cylinder --cell-type hexahedron`). `mesher="gmsh"`
   (`--mesher gmsh`) makes unstructured gmsh tetrahedra, also of orders above 2. Both write the
-  same markers.
+  same markers. In the numpy mesh every flat side, arc and fillet gets at least one cell along
+  it, so a short one (a small fillet, a flat-face distance close to the radius) makes thin cells
+  through the whole wall and height: valid, but the tetrahedra split from them are poor.
 
 ## Markers
 
@@ -143,23 +146,23 @@ between functions and between variants.
 | `cylinder_elliptical` | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
 | `cylinder_elliptical` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
 | `cylinder_elliptical` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
-| `cylinder_racetrack` | `INSIDE_CURVED1` 1, `INSIDE_FLAT1` 2, `INSIDE_FLAT2` 3, `INSIDE_CURVED2` 4, `OUTSIDE_CURVED1` 5, `OUTSIDE_FLAT1` 6, `BOTTOM` 7, `OUTSIDE_FLAT2` 8, `TOP` 9, `OUTSIDE_CURVED2` 10; `VOLUME` 11 |
-| `cylinder_D_shaped` | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
-| `cylinder_D_shaped` with floor and roof | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
-| `cylinder_D_shaped` with floor only | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
-| `cylinder_cut` | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
-| `cylinder_cut` with floor and roof | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
-| `cylinder_cut` with floor only | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
+| `cylinder_racetrack` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_D_shaped` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_D_shaped` with floor and roof | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_D_shaped` with floor only | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_cut` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_cut` with floor and roof | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_cut` with floor only | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
 
-- In `cylinder` and `cylinder_elliptical` every marker has a fixed tag (2.0 and later; before,
-  `cylinder_elliptical` numbered them in turn, as the other cylinders still do). In the other
-  cylinders, with only a roof, `INSIDE_TOP` takes the tag `INSIDE_BOTTOM` has with a floor only.
+- Every cylinder marker has a fixed tag (2.0 and later), the same in all five functions and both
+  meshers. Before 2.0 the cylinders other than `cylinder` numbered their markers in turn, and
+  `cylinder_racetrack` split each curved and flat side into two numbered groups.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
 - `ENDOPT` and `EPIPT` are the LV's apex points. `ENDORING` and `EPIRING` are **not** the base's
   edges: they hold meridian curves from apex to base ([gotchas.md](gotchas.md)).
-<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the roof-only tag from a run of cylinder_D_shaped(roof_thickness=2) (INSIDE_TOP 7, VOLUME 8) -->
+<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both meshers (test_cylinder_profiles.py checks the gmsh files' groups against them) -->
 
 ## Defaults that differ between Python and `geo`
 

@@ -128,7 +128,13 @@ def test_script_higher_order(script, order, tmp_path: Path):
     runner = CliRunner()
     path = tmp_path.with_suffix(".msh")
     # the numpy mesher makes orders 1 and 2 only
-    numpy_default = (cli.slab, cli.cylinder, cli.cylinder_elliptical)
+    numpy_default = (
+        cli.slab,
+        cli.cylinder,
+        cli.cylinder_elliptical,
+        cli.cylinder_racetrack,
+        cli.cylinder_D_shaped,
+    )
     mesher = ["--mesher", "gmsh"] if script in numpy_default and order > 2 else []
     res = runner.invoke(script, ["--order", str(order), *mesher, path.as_posix()])
     assert res.exit_code == 0
@@ -137,8 +143,22 @@ def test_script_higher_order(script, order, tmp_path: Path):
 
 @pytest.mark.parametrize(
     "script",
-    [cli.slab, cli.cylinder, cli.cylinder_elliptical],
-    ids=["slab", "cylinder", "cylinder_elliptical"],
+    [
+        cli.slab,
+        cli.cylinder,
+        cli.cylinder_elliptical,
+        cli.cylinder_racetrack,
+        cli.cylinder_D_shaped,
+        cli.cylinder_cut,
+    ],
+    ids=[
+        "slab",
+        "cylinder",
+        "cylinder_elliptical",
+        "cylinder_racetrack",
+        "cylinder_D_shaped",
+        "cylinder_cut",
+    ],
 )
 def test_cli_cell_type_option(script, tmp_path: Path):
     path = tmp_path / "out.msh"

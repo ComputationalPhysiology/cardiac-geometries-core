@@ -16,7 +16,7 @@ from typing import Callable, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 
-from .blocks import Block
+from .blocks import Block, cells_along
 from .profiles import Profile
 
 #: map3d(x, y, s) -> points (..., 3), for arrays of one shape.
@@ -57,6 +57,27 @@ def segment_cells(profile: Profile, n_quarter: Counts) -> Tuple[int, ...]:
     if totals[0] != totals[2] or totals[1] != totals[3]:
         raise ValueError(f"Opposite quarters need the same number of cells, got {totals}")
     return counts
+
+
+def segment_counts(profiles: Sequence[Profile], size: float) -> Tuple[int, ...]:
+    """Cells of about ``size`` along each segment of corresponding ``profiles`` (the same
+    quarters), for the longest of each segment's versions.
+
+    Where opposite quarters' totals differ, the smaller one gets the missing cells, one at
+    a time on its segment with the longest cells, so the centre square stays a grid.
+    """
+    lengths = np.max([[s.length for s in p.segments] for p in profiles], axis=0)
+    counts = [cells_along(float(length), size) for length in lengths]
+    quarters = profiles[0].quarter_segments()
+    for a, b in ((0, 2), (1, 3)):
+        while True:
+            totals = [sum(counts[i] for i in quarters[q]) for q in (a, b)]
+            if totals[0] == totals[1]:
+                break
+            short = quarters[a] if totals[0] < totals[1] else quarters[b]
+            longest = max(short, key=lambda i: lengths[i] / counts[i])
+            counts[longest] += 1
+    return tuple(counts)
 
 
 def _side(marker: SideMarker, label: str) -> str:
@@ -158,6 +179,17 @@ def ogrid_blocks(
     return blocks
 
 
+def check_corresponding(inner: Profile, outer: Profile) -> None:
+    """Raise ValueError unless the profiles have the same quarters and segment labels."""
+    if inner.quarters != outer.quarters or [s.label for s in inner.segments] != [
+        s.label for s in outer.segments
+    ]:
+        raise ValueError(
+            "The inner and outer profiles need corresponding segments, got the labels "
+            f"{[s.label for s in inner.segments]} and {[s.label for s in outer.segments]}"
+        )
+
+
 def annulus_blocks(
     inner: Profile,
     outer: Profile,
@@ -174,10 +206,7 @@ def annulus_blocks(
     ``"s1"``, ``"inner"`` and ``"outer"`` (see :func:`ogrid_blocks`); along ``inner`` the
     annulus conforms with an :func:`ogrid_blocks` disc of ``inner`` with the same counts.
     """
-    if inner.quarters != outer.quarters or [s.label for s in inner.segments] != [
-        s.label for s in outer.segments
-    ]:
-        raise ValueError("The inner and outer profiles need corresponding segments")
+    check_corresponding(inner, outer)
     counts = segment_cells(outer, n_quarter)
     s0, s1 = faces.get("s0"), faces.get("s1")
     blocks = []

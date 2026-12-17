@@ -9,15 +9,23 @@ the outer profile, extruded.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
 from .blocks import Block, cells_along
 from .build import build_mesh
 from .mesh import Mesh
-from .ogrid import SideMarker, annulus_blocks, annulus_depth, ogrid_blocks, ring_depth
-from .profiles import Profile, circle, ellipse
+from .ogrid import (
+    SideMarker,
+    annulus_blocks,
+    annulus_depth,
+    check_corresponding,
+    ogrid_blocks,
+    ring_depth,
+    segment_counts,
+)
+from .profiles import CUT_MODES, Profile, circle, cut, d_shaped, ellipse, racetrack
 
 MARKERS = {
     "INSIDE": (2, 1),
@@ -77,6 +85,14 @@ def _lift(z0: float, z1: float):
     return lift
 
 
+def _cell_size(profile: Profile, counts: Sequence[int], size: float) -> float:
+    """The size of the cells across the profile's rings and along z: the mean cell length
+    along ``profile``, at most ``size``. Short segments get at least one cell, which makes
+    the cells along the profile shorter than ``size``; matching them keeps the cells (and
+    the tetrahedra they split into) from getting thin."""
+    return min(size, sum(s.length for s in profile.segments) / sum(counts))
+
+
 def cylinder_blocks(
     inner: Optional[Profile],
     outer: Profile,
@@ -89,20 +105,30 @@ def cylinder_blocks(
     and ``outer`` (``inner`` None: solid), with cells of about ``size``.
 
     The profiles need corresponding segments (the same labels and quarters, see
-    :func:`~.ogrid.annulus_blocks`) with one segment per quarter. The labels don't pick
-    the markers: the sides are ``INSIDE`` and ``OUTSIDE`` whatever the labels.
+    :func:`~.ogrid.check_corresponding`). Profiles with flats mark their sides
+    ``INSIDE_CURVED``/``INSIDE_FLAT`` and ``OUTSIDE_CURVED``/``OUTSIDE_FLAT`` by segment
+    label; the others ``INSIDE`` and ``OUTSIDE``.
     """
-    n_quarter = cells_along(max(s.length for s in outer.segments), size)
+    flats = any(s.label == "FLAT" for s in outer.segments)
+    inside: SideMarker = {"CURVED": "INSIDE_CURVED", "FLAT": "INSIDE_FLAT"} if flats else "INSIDE"
+    outside: SideMarker = (
+        {"CURVED": "OUTSIDE_CURVED", "FLAT": "OUTSIDE_FLAT"} if flats else "OUTSIDE"
+    )
     cavity = height - floor_thickness - roof_thickness
     if inner is None or cavity <= 0:
-        disc = {"s0": "BOTTOM", "s1": "TOP", "outer": "OUTSIDE"}
-        n_radial = cells_along(ring_depth(outer), size)
+        counts = segment_counts([outer], size)
+        cell = _cell_size(outer, counts, size)
+        disc = {"s0": "BOTTOM", "s1": "TOP", "outer": outside}
+        n_radial = cells_along(ring_depth(outer), cell)
         return ogrid_blocks(
-            outer, n_quarter, n_radial, _lift(0.0, height), disc, n_s=cells_along(height, size)
+            outer, counts, n_radial, _lift(0.0, height), disc, n_s=cells_along(height, cell)
         )
 
+    check_corresponding(inner, outer)
+    counts = segment_counts([inner, outer], size)
+    cell = _cell_size(outer, counts, size)
     n_wall = cells_along(annulus_depth(inner, outer), size)
-    n_disc = cells_along(ring_depth(inner), size)
+    n_disc = cells_along(ring_depth(inner), cell)
     layers = [
         (0.0, floor_thickness, "floor"),
         (floor_thickness, height - roof_thickness, "cavity"),
@@ -112,17 +138,17 @@ def cylinder_blocks(
     for z0, z1, kind in layers:
         if z1 <= z0:
             continue
-        lift, n_s = _lift(z0, z1), cells_along(z1 - z0, size)
-        wall: Dict[str, SideMarker] = {"outer": "OUTSIDE"}
+        lift, n_s = _lift(z0, z1), cells_along(z1 - z0, cell)
+        wall: Dict[str, SideMarker] = {"outer": outside}
         if z0 == 0.0:
             wall["s0"] = "BOTTOM"
         if z1 == height:
             wall["s1"] = "TOP"
         if kind == "cavity":
-            wall["inner"] = "INSIDE"
+            wall["inner"] = inside
         else:  # the floor or roof: a disc of the inner profile inside the wall
-            blocks += ogrid_blocks(inner, n_quarter, n_disc, lift, CAPS[kind], n_s=n_s)
-        blocks += annulus_blocks(inner, outer, n_quarter, n_wall, lift, wall, n_s=n_s)
+            blocks += ogrid_blocks(inner, counts, n_disc, lift, CAPS[kind], n_s=n_s)
+        blocks += annulus_blocks(inner, outer, counts, n_wall, lift, wall, n_s=n_s)
     return blocks
 
 
@@ -198,3 +224,151 @@ def cylinder_elliptical(
     outer = ellipse(outer_radius_x, outer_radius_y)
     blocks = cylinder_blocks(inner, outer, height, floor_thickness, roof_thickness, char_length)
     return build_mesh(blocks, cell_type, order, MARKERS)
+
+
+def _check_cut_sides(
+    inner_radius: float,
+    outer_radius: float,
+    inner_flat_face_distance: float,
+    outer_flat_face_distance: float,
+) -> None:
+    """The radii and flat distances of a cylinder with flat sides: 0 < flat < radius on
+    each side, and the inner side strictly inside the outer one."""
+    _check_positive(outer_radius=outer_radius)
+    if not (math.isfinite(inner_radius) and 0 < inner_radius < outer_radius):
+        raise ValueError(
+            "inner_radius must be positive and less than outer_radius, got "
+            f"inner_radius={inner_radius}, outer_radius={outer_radius}"
+        )
+    for side, radius, flat in (
+        ("inner", inner_radius, inner_flat_face_distance),
+        ("outer", outer_radius, outer_flat_face_distance),
+    ):
+        if not (math.isfinite(flat) and 0 < flat < radius):
+            raise ValueError(
+                f"{side}_flat_face_distance must be positive and less than {side}_radius, got "
+                f"{side}_flat_face_distance={flat}, {side}_radius={radius}"
+            )
+    if not inner_flat_face_distance < outer_flat_face_distance:
+        raise ValueError(
+            "outer_flat_face_distance must be greater than inner_flat_face_distance, got "
+            f"inner_flat_face_distance={inner_flat_face_distance}, "
+            f"outer_flat_face_distance={outer_flat_face_distance}"
+        )
+
+
+def _cut_cylinder(
+    inner: Profile,
+    outer: Profile,
+    height: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    char_length: float,
+    cell_type: str,
+    order: int,
+) -> Mesh:
+    blocks = cylinder_blocks(inner, outer, height, floor_thickness, roof_thickness, char_length)
+    return build_mesh(blocks, cell_type, order, MARKERS)
+
+
+def cylinder_racetrack(
+    inner_radius: float = 13.0,
+    outer_radius: float = 20.0,
+    height: float = 40.0,
+    inner_flat_face_distance: float = 10.0,
+    outer_flat_face_distance: float = 17.0,
+    char_length: float = 10.0,
+    cell_type: str = "tetrahedron",
+    order: int = 1,
+) -> Mesh:
+    """The open thick cylinder along z, from z = 0 to ``height``, whose inner and outer
+    circles are cut at x = +/- their flat-face distances.
+
+    The sides are marked ``INSIDE_CURVED``/``INSIDE_FLAT`` and
+    ``OUTSIDE_CURVED``/``OUTSIDE_FLAT``. ``cell_type`` is "tetrahedron" or "hexahedron".
+    """
+    _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
+    _check_positive(char_length=char_length)
+    _check_heights(height, 0.0, 0.0)
+    return _cut_cylinder(
+        racetrack(inner_radius, inner_flat_face_distance),
+        racetrack(outer_radius, outer_flat_face_distance),
+        height,
+        0.0,
+        0.0,
+        char_length,
+        cell_type,
+        order,
+    )
+
+
+def cylinder_D_shaped(
+    inner_radius: float = 10.0,
+    outer_radius: float = 20.0,
+    height: float = 40.0,
+    inner_flat_face_distance: float = 5.0,
+    outer_flat_face_distance: float = 15.0,
+    floor_thickness: float = 0.0,
+    roof_thickness: float = 0.0,
+    char_length: float = 10.0,
+    cell_type: str = "tetrahedron",
+    order: int = 1,
+) -> Mesh:
+    """As :func:`cylinder_racetrack`, cut at +x only, with the floor and roof of
+    :func:`cylinder` (no cavity height gives a solid cylinder)."""
+    _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
+    _check_positive(char_length=char_length)
+    _check_heights(height, floor_thickness, roof_thickness)
+    return _cut_cylinder(
+        d_shaped(inner_radius, inner_flat_face_distance),
+        d_shaped(outer_radius, outer_flat_face_distance),
+        height,
+        floor_thickness,
+        roof_thickness,
+        char_length,
+        cell_type,
+        order,
+    )
+
+
+def cylinder_cut(
+    mode: str = "racetrack",
+    inner_radius: float = 13.0,
+    outer_radius: float = 20.0,
+    height: float = 40.0,
+    inner_flat_face_distance: float = 10.0,
+    outer_flat_face_distance: float = 17.0,
+    floor_thickness: float = 0.0,
+    roof_thickness: float = 0.0,
+    fillet_radius: Optional[float] = None,
+    char_length: float = 2.0,
+    cell_type: str = "tetrahedron",
+    order: int = 1,
+) -> Mesh:
+    """The racetrack (``mode`` "racetrack") or D-shaped ("d_shaped") cylinder with its
+    corners rounded by fillets, which are marked CURVED.
+
+    As in the gmsh version, ``fillet_radius`` None means the smaller of the two gaps
+    radius - flat distance, and each side's fillet is at most 0.99 of its own gap.
+    """
+    if mode not in CUT_MODES:
+        raise ValueError(f"mode must be one of {sorted(CUT_MODES)}, got mode={mode!r}")
+    _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
+    _check_positive(char_length=char_length)
+    _check_heights(height, floor_thickness, roof_thickness)
+    gaps = (inner_radius - inner_flat_face_distance, outer_radius - outer_flat_face_distance)
+    if fillet_radius is None:
+        fillet_radius = min(gaps)
+    if not (math.isfinite(fillet_radius) and fillet_radius > 0):
+        raise ValueError(f"fillet_radius must be positive, got fillet_radius={fillet_radius}")
+    inner_fillet, outer_fillet = (min(fillet_radius, 0.99 * gap) for gap in gaps)
+    return _cut_cylinder(
+        cut(inner_radius, inner_flat_face_distance, mode, inner_fillet),
+        cut(outer_radius, outer_flat_face_distance, mode, outer_fillet),
+        height,
+        floor_thickness,
+        roof_thickness,
+        char_length,
+        cell_type,
+        order,
+    )

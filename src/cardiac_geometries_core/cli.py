@@ -815,9 +815,12 @@ def cylinder(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def cylinder_racetrack(
     outname: Path,
     ri: float = 13.0,
@@ -828,6 +831,8 @@ def cylinder_racetrack(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_racetrack
 
@@ -844,6 +849,8 @@ def cylinder_racetrack(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
@@ -933,9 +940,12 @@ def cylinder_racetrack(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def cylinder_D_shaped(
     outname: Path,
     ri: float = 10.0,
@@ -948,6 +958,8 @@ def cylinder_D_shaped(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_D_shaped
 
@@ -966,6 +978,8 @@ def cylinder_D_shaped(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
@@ -1069,9 +1083,12 @@ def cylinder_D_shaped(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def cylinder_cut(
     outname: Path,
     ri: float = 13.0,
@@ -1086,6 +1103,8 @@ def cylinder_cut(
     mode: typing.Literal["racetrack", "d_shaped"] = "racetrack",
     fillet_radius: float | None = None,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_cut
 
@@ -1106,6 +1125,8 @@ def cylinder_cut(
         mode=mode,
         fillet_radius=fillet_radius,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 

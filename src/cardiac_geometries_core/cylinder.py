@@ -236,7 +236,6 @@ def _cylinder_gmsh(
     return path
 
 
-@utils.gmsh_session
 def cylinder_racetrack(
     mesh_name: str | Path = "cylinder_flat_sides.msh",
     inner_radius: float = 13.0,
@@ -247,15 +246,17 @@ def cylinder_racetrack(
     char_length: float = 10.0,
     verbose: bool = True,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
-    """Create a racetrack-shaped thick cylindrical shell mesh using GMSH.
+    """Create a racetrack-shaped thick cylindrical shell mesh.
 
     Both the inner and outer surfaces have two flat faces on opposite sides.
 
     Parameters
     ----------
     mesh_name : str or Path, optional
-        Name of the mesh file, by default "cylinder-d-shaped.msh".
+        Name of the mesh file, by default "cylinder_flat_sides.msh".
     inner_radius : float
         The radius of the curved part of the inner surface, default is 13.0.
     outer_radius : float
@@ -263,18 +264,75 @@ def cylinder_racetrack(
     height : float
         Height of the cylinder, default is 40.0.
     inner_flat_face_distance : float
-        The distance of the inner flat face from the center (along the x-axis).
+        The distance of the inner flat faces from the center (along the x-axis).
         This value must be less than inner_radius. Default is 10.0.
     outer_flat_face_distance : float
-        The distance of the outer flat face from the center (along the x-axis).
+        The distance of the outer flat faces from the center (along the x-axis).
         This value must be less than outer_radius. Default is 17.0.
     char_length : float
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
-        If True, GMSH will print messages to the console, default is True.
+        If True, GMSH will print messages to the console, default is True
+        (only used with mesher="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
+
+    The surfaces are marked INSIDE_CURVED (8), INSIDE_FLAT (9), OUTSIDE_CURVED (10),
+    OUTSIDE_FLAT (11), TOP (3) and BOTTOM (4); the volume is VOLUME (5).
+
+    Returns
+    -------
+    Path
+        Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _cylinder_racetrack_gmsh(
+            mesh_name,
+            inner_radius,
+            outer_radius,
+            height,
+            inner_flat_face_distance,
+            outer_flat_face_distance,
+            char_length,
+            verbose,
+            order,
+        )
+
+    from .structured import cylinder_racetrack as structured_racetrack, write_msh
+
+    mesh = structured_racetrack(
+        inner_radius=inner_radius,
+        outer_radius=outer_radius,
+        height=height,
+        inner_flat_face_distance=inner_flat_face_distance,
+        outer_flat_face_distance=outer_flat_face_distance,
+        char_length=char_length,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _cylinder_racetrack_gmsh(
+    mesh_name: str | Path,
+    inner_radius: float,
+    outer_radius: float,
+    height: float,
+    inner_flat_face_distance: float,
+    outer_flat_face_distance: float,
+    char_length: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
     if inner_flat_face_distance >= inner_radius:
         raise ValueError("The 'inner_flat_face_distance' must be less than the 'inner_radius'.")
@@ -344,74 +402,15 @@ def cylinder_racetrack(
 
     gmsh.model.occ.synchronize()
 
-    # --- Physical Group Assignment ---
-    # This section identifies each surface by its geometric properties (location/shape)
-    # which is more reliable than assuming a fixed order.
-    surfaces = gmsh.model.occ.getEntities(dim=2)
-
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[0][0],
-        tags=[surfaces[0][1]],
-        tag=1,
-        name="INSIDE_CURVED1",
+    _mark_profile_cylinder(
+        final_shell,
+        height,
+        0.0,
+        0.0,
+        inner=(inner_radius, inner_flat_face_distance, None),
+        outer=(outer_radius, outer_flat_face_distance, None),
+        cuts=(True, True),
     )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[1][0],
-        tags=[surfaces[1][1]],
-        tag=2,
-        name="INSIDE_FLAT1",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[2][0],
-        tags=[surfaces[2][1]],
-        tag=3,
-        name="INSIDE_FLAT2",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[3][0],
-        tags=[surfaces[3][1]],
-        tag=4,
-        name="INSIDE_CURVED2",
-    )
-
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[4][0],
-        tags=[surfaces[4][1]],
-        tag=5,
-        name="OUTSIDE_CURVED1",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[5][0],
-        tags=[surfaces[5][1]],
-        tag=6,
-        name="OUTSIDE_FLAT1",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[6][0],
-        tags=[surfaces[6][1]],
-        tag=7,
-        name="BOTTOM",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[7][0],
-        tags=[surfaces[7][1]],
-        tag=8,
-        name="OUTSIDE_FLAT2",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[8][0],
-        tags=[surfaces[8][1]],
-        tag=9,
-        name="TOP",
-    )
-    gmsh.model.addPhysicalGroup(
-        dim=surfaces[9][0],
-        tags=[surfaces[9][1]],
-        tag=10,
-        name="OUTSIDE_CURVED2",
-    )
-
-    gmsh.model.addPhysicalGroup(dim=3, tags=[t[1] for t in final_shell], tag=11, name="VOLUME")
 
     # --- Meshing ---
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
@@ -427,7 +426,6 @@ def cylinder_racetrack(
     return path
 
 
-@utils.gmsh_session
 def cylinder_D_shaped(
     mesh_name: str | Path = "cylinder-d-shaped.msh",
     inner_radius: float = 10.0,
@@ -440,9 +438,11 @@ def cylinder_D_shaped(
     char_length: float = 10.0,
     verbose: bool = True,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
-    """Create a thick D-shaped cylindrical shell mesh using GMSH,
-    optionally closed with a roof and floor.
+    """Create a thick D-shaped cylindrical shell mesh, optionally closed with a roof and
+    floor.
 
     Parameters
     ----------
@@ -467,11 +467,75 @@ def cylinder_D_shaped(
     char_length : float
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
-        If True, GMSH will print messages to the console, default is True.
+        If True, GMSH will print messages to the console, default is True
+        (only used with mesher="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
+    The surfaces are marked INSIDE_CURVED (8), INSIDE_FLAT (9), OUTSIDE_CURVED (10),
+    OUTSIDE_FLAT (11), TOP (3), BOTTOM (4), and the cavity's roof and floor INSIDE_TOP (6)
+    and INSIDE_BOTTOM (7); the volume is VOLUME (5). Without a cavity height the cylinder
+    is solid and has no INSIDE markers.
+
+    Returns
+    -------
+    Path
+        Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _cylinder_D_shaped_gmsh(
+            mesh_name,
+            inner_radius,
+            outer_radius,
+            height,
+            inner_flat_face_distance,
+            outer_flat_face_distance,
+            floor_thickness,
+            roof_thickness,
+            char_length,
+            verbose,
+            order,
+        )
+
+    from .structured import cylinder_D_shaped as structured_d_shaped, write_msh
+
+    mesh = structured_d_shaped(
+        inner_radius=inner_radius,
+        outer_radius=outer_radius,
+        height=height,
+        inner_flat_face_distance=inner_flat_face_distance,
+        outer_flat_face_distance=outer_flat_face_distance,
+        floor_thickness=floor_thickness,
+        roof_thickness=roof_thickness,
+        char_length=char_length,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _cylinder_D_shaped_gmsh(
+    mesh_name: str | Path,
+    inner_radius: float,
+    outer_radius: float,
+    height: float,
+    inner_flat_face_distance: float,
+    outer_flat_face_distance: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    char_length: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
 
     if inner_flat_face_distance >= inner_radius:
@@ -542,88 +606,15 @@ def cylinder_D_shaped(
 
     gmsh.model.occ.synchronize()
 
-    # --- Robust Physical Group Assignment ---
-    surfaces = gmsh.model.occ.getEntities(dim=2)
-
-    groups: dict[str, list[int]] = {
-        "INSIDE_CURVED": [],
-        "INSIDE_FLAT": [],
-        "OUTSIDE_CURVED": [],
-        "OUTSIDE_FLAT": [],
-        "TOP": [],
-        "BOTTOM": [],
-        "INSIDE_TOP": [],
-        "INSIDE_BOTTOM": [],
-    }
-
-    tol_z = height * 1e-3
-    threshold_radius = (inner_radius + outer_radius) / 2.0
-
-    for dim, tag in surfaces:
-        bb = gmsh.model.getBoundingBox(dim, tag)
-        z_min, z_max = bb[2], bb[5]
-        z_center = (z_min + z_max) / 2.0
-
-        # Check for horizontal caps
-        if abs(z_max - z_min) < tol_z:
-            if abs(z_center - height) < tol_z:
-                groups["TOP"].append(tag)
-                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> TOP")
-            elif abs(z_center - 0.0) < tol_z:
-                groups["BOTTOM"].append(tag)
-                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> BOTTOM")
-            elif abs(z_center - (height - roof_thickness)) < tol_z:
-                groups["INSIDE_TOP"].append(tag)
-                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> INSIDE_TOP")
-            elif abs(z_center - floor_thickness) < tol_z:
-                groups["INSIDE_BOTTOM"].append(tag)
-                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> INSIDE_BOTTOM")
-            else:
-                # Fallback for minor floating point discrepancies
-                if z_center > height / 2.0:
-                    groups["INSIDE_TOP"].append(tag)
-                else:
-                    groups["INSIDE_BOTTOM"].append(tag)
-        else:
-            # Check for vertical walls
-            x_min, x_max = bb[0], bb[3]
-            x_span = abs(x_max - x_min)
-
-            # If span in X is nearly 0, it's a flat wall
-            if x_span < tol_z:
-                x_center = (x_min + x_max) / 2.0
-                if abs(x_center - inner_flat_face_distance) < tol_z:
-                    groups["INSIDE_FLAT"].append(tag)
-                    logger.info(f"Surface {tag} (X={x_center:.2f}) mapped -> INSIDE_FLAT")
-                else:
-                    groups["OUTSIDE_FLAT"].append(tag)
-                    logger.info(f"Surface {tag} (X={x_center:.2f}) mapped -> OUTSIDE_FLAT")
-            else:
-                # It's a curved wall
-                max_extent_x = max(abs(bb[0]), abs(bb[3]))
-                max_extent_y = max(abs(bb[1]), abs(bb[4]))
-                max_radial_extent = max(max_extent_x, max_extent_y)
-
-                if max_radial_extent < threshold_radius:
-                    groups["INSIDE_CURVED"].append(tag)
-                    logger.info(
-                        f"Surface {tag} (Radius={max_radial_extent:.2f}) mapped -> INSIDE_CURVED"
-                    )
-                else:
-                    groups["OUTSIDE_CURVED"].append(tag)
-                    logger.info(
-                        f"Surface {tag} (Radius={max_radial_extent:.2f}) mapped -> OUTSIDE_CURVED"
-                    )
-
-    # Add dynamically mapped physical groups
-    tag_idx = 1
-    for name, tags in groups.items():
-        if tags:
-            gmsh.model.addPhysicalGroup(2, tags, tag=tag_idx, name=name)
-            tag_idx += 1
-
-    # Add final Volume group
-    gmsh.model.addPhysicalGroup(dim=3, tags=[t[1] for t in final_shell], tag=tag_idx, name="VOLUME")
+    _mark_profile_cylinder(
+        final_shell,
+        height,
+        floor_thickness,
+        roof_thickness,
+        inner=(inner_radius, inner_flat_face_distance, None),
+        outer=(outer_radius, outer_flat_face_distance, None),
+        cuts=(True, False),
+    )
 
     # Meshing configuration
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
@@ -640,6 +631,77 @@ def cylinder_D_shaped(
         logger.info(f"D-shaped cylindrical shell mesh generated and saved to {path.as_posix()}")
 
     return path
+
+
+def _mark_profile_cylinder(
+    volumes: list[tuple[int, int]],
+    height: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    inner: tuple[float, float, float | None],
+    outer: tuple[float, float, float | None],
+    cuts: tuple[bool, bool],
+) -> None:
+    """Add the physical groups of a cylinder with flat sides (the fixed tags of
+    `CYLINDER_TAGS`) to the synchronized OCC model.
+
+    ``inner`` and ``outer`` are (radius, flat distance, fillet radius or None) of the two
+    profiles, ``cuts`` whether the +x and the -x side are cut. Each wall is identified by a
+    point on its underlying surface: the plane x = +/- the flat distance (FLAT), or the
+    circle or a fillet's circle (CURVED). The fillets follow `_add_quadrant_wire`.
+    """
+    gmsh = utils.require_gmsh()
+    tol = 1e-5 * outer[0]
+    tol_z = 1e-3 * height
+
+    def side_of(x: float, y: float) -> str | None:
+        for prefix, (radius, flat, fillet) in (("INSIDE", inner), ("OUTSIDE", outer)):
+            for sx, cut in zip((1, -1), cuts):
+                if cut and abs(sx * x - flat) < tol:
+                    return f"{prefix}_FLAT"
+        for prefix, (radius, flat, fillet) in (("INSIDE", inner), ("OUTSIDE", outer)):
+            if abs(math.hypot(x, y) - radius) < tol:
+                return f"{prefix}_CURVED"
+            if fillet is not None:
+                r = min(fillet, 0.99 * (radius - flat))
+                xc = flat - r
+                yc = math.sqrt(max(0.0, (radius - r) ** 2 - xc**2))
+                for sx, cut in zip((1, -1), cuts):
+                    for sy in (1, -1):
+                        if cut and abs(math.hypot(x - sx * xc, y - sy * yc) - r) < tol:
+                            return f"{prefix}_CURVED"
+        return None
+
+    groups: dict[str, list[int]] = {}
+    for dim, tag in gmsh.model.getEntities(dim=2):
+        bb = gmsh.model.getBoundingBox(dim, tag)
+        z_min, z_max = bb[2], bb[5]
+        if z_max - z_min < tol_z:  # a horizontal cap
+            z = 0.5 * (z_min + z_max)
+            if abs(z - height) < tol_z:
+                name = "TOP"
+            elif abs(z) < tol_z:
+                name = "BOTTOM"
+            elif z > 0.5 * (floor_thickness + height - roof_thickness):
+                name = "INSIDE_TOP"  # the cavity's roof
+            else:
+                name = "INSIDE_BOTTOM"  # the cavity's floor
+        else:
+            low, high = gmsh.model.getParametrizationBounds(dim, tag)
+            middle = [0.5 * (a + b) for a, b in zip(low, high)]
+            x, y, _ = gmsh.model.getValue(dim, tag, middle)
+            found = side_of(x, y)
+            if found is None:
+                raise RuntimeError(f"Surface {tag} at ({x}, {y}) is on neither profile")
+            name = found
+        logger.info(f"Surface {tag} mapped -> {name}")
+        groups.setdefault(name, []).append(tag)
+
+    for name, tags in sorted(groups.items(), key=lambda item: CYLINDER_TAGS[item[0]]):
+        gmsh.model.addPhysicalGroup(2, tags, tag=CYLINDER_TAGS[name], name=name)
+    gmsh.model.addPhysicalGroup(
+        3, [t for _, t in volumes], tag=CYLINDER_TAGS["VOLUME"], name="VOLUME"
+    )
 
 
 def _add_quadrant_wire(radius, x_cut, r_fillet, quadrant: int, is_cut: bool):
@@ -806,7 +868,6 @@ def _build_profile(radius, flat_dist, r_fillet, cut_pos_x: bool = True, cut_neg_
     return gmsh.model.occ.addCurveLoop(loop_curves)
 
 
-@utils.gmsh_session
 def cylinder_cut(
     mesh_name: str | Path = "cylinder_cut.msh",
     mode: typing.Literal["racetrack", "d_shaped"] = "racetrack",
@@ -821,6 +882,8 @@ def cylinder_cut(
     char_length: float = 2.0,
     verbose: bool = True,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
     """
     Create a unified cylindrical shell mesh (Racetrack or D-Shaped) with filleted corners.
@@ -843,17 +906,88 @@ def cylinder_cut(
         Distance from center to the outer flat wall (Positive X).
     floor_thickness : float
         Thickness of the bottom solid floor. Default is 0.0 (open).
-    roof_thickness : float | None
-        Thickness of the top solid roof. Default is None (mirrors floor).
+    roof_thickness : float
+        Thickness of the top solid roof. Default is 0.0 (open).
     fillet_radius : Optional[float]
-        Radius of the corners between flat and curved walls.
+        Radius of the corners between flat and curved walls. None (the default) means the
+        smaller gap radius - flat distance; each side's fillet is at most 0.99 times its own
+        gap.
     char_length : float
         Target mesh size.
     verbose : bool
         If True, GMSH will print messages to the console, by default True
+        (only used with mesher="gmsh").
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
+
+    The markers are those of `cylinder_D_shaped`; the fillets are part of INSIDE_CURVED and
+    OUTSIDE_CURVED.
+
+    Returns
+    -------
+    Path
+        Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _cylinder_cut_gmsh(
+            mesh_name,
+            mode,
+            inner_radius,
+            outer_radius,
+            height,
+            inner_flat_face_distance,
+            outer_flat_face_distance,
+            floor_thickness,
+            roof_thickness,
+            fillet_radius,
+            char_length,
+            verbose,
+            order,
+        )
+
+    from .structured import cylinder_cut as structured_cut, write_msh
+
+    mesh = structured_cut(
+        mode=mode,
+        inner_radius=inner_radius,
+        outer_radius=outer_radius,
+        height=height,
+        inner_flat_face_distance=inner_flat_face_distance,
+        outer_flat_face_distance=outer_flat_face_distance,
+        floor_thickness=floor_thickness,
+        roof_thickness=roof_thickness,
+        fillet_radius=fillet_radius,
+        char_length=char_length,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _cylinder_cut_gmsh(
+    mesh_name: str | Path,
+    mode: str,
+    inner_radius: float,
+    outer_radius: float,
+    height: float,
+    inner_flat_face_distance: float,
+    outer_flat_face_distance: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    fillet_radius: float | None,
+    char_length: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
 
     if inner_flat_face_distance >= inner_radius:
@@ -920,74 +1054,15 @@ def cylinder_cut(
 
     gmsh.model.occ.synchronize()
 
-    # --- Physical Groups Assignment ---
-    surfaces = gmsh.model.occ.getEntities(dim=2)
-
-    groups: dict[str, list[int]] = {
-        "INSIDE_FLAT": [],
-        "INSIDE_CURVED": [],
-        "OUTSIDE_FLAT": [],
-        "OUTSIDE_CURVED": [],
-        "TOP": [],
-        "BOTTOM": [],
-        "INSIDE_TOP": [],
-        "INSIDE_BOTTOM": [],
-    }
-
-    mid_radius = (inner_radius + outer_radius) / 2.0
-    tol = min(inner_radius, height) * 1e-3
-    tol_z = height * 1e-3
-
-    for dim, tag in surfaces:
-        bb = gmsh.model.getBoundingBox(dim, tag)
-        z_min, z_max = bb[2], bb[5]
-        z_center = (z_min + z_max) / 2.0
-        x_min, x_max = bb[0], bb[3]
-        x_span = abs(x_max - x_min)
-
-        # Check for Horizontal Caps
-        if abs(z_max - z_min) < tol_z:
-            if abs(z_center - height) < tol_z:
-                groups["TOP"].append(tag)
-            elif abs(z_center - 0.0) < tol_z:
-                groups["BOTTOM"].append(tag)
-            elif abs(z_center - (height - roof_thickness)) < tol_z:
-                groups["INSIDE_TOP"].append(tag)
-            elif abs(z_center - floor_thickness) < tol_z:
-                groups["INSIDE_BOTTOM"].append(tag)
-            else:
-                if z_center > height / 2.0:
-                    groups["INSIDE_TOP"].append(tag)
-                else:
-                    groups["INSIDE_BOTTOM"].append(tag)
-            continue
-
-        # Check for Vertical Walls
-        com = gmsh.model.occ.getCenterOfMass(dim, tag)
-        x = com[0]
-
-        # Flat faces have very small X-span
-        if x_span < tol:
-            if abs(abs(x) - inner_flat_face_distance) < tol:
-                groups["INSIDE_FLAT"].append(tag)
-            elif abs(abs(x) - outer_flat_face_distance) < tol:
-                groups["OUTSIDE_FLAT"].append(tag)
-        else:
-            # Curved faces (including fillets)
-            r = math.hypot(com[0], com[1])
-            if r < mid_radius:
-                groups["INSIDE_CURVED"].append(tag)
-            else:
-                groups["OUTSIDE_CURVED"].append(tag)
-
-    # Apply physical groups dynamically
-    tag_idx = 1
-    for name, tags in groups.items():
-        if tags:
-            gmsh.model.addPhysicalGroup(2, tags, tag=tag_idx, name=name)
-            tag_idx += 1
-
-    gmsh.model.addPhysicalGroup(3, [t[1] for t in final_shell], tag=tag_idx, name="VOLUME")
+    _mark_profile_cylinder(
+        final_shell,
+        height,
+        floor_thickness,
+        roof_thickness,
+        inner=(inner_radius, inner_flat_face_distance, fillet_radius),
+        outer=(outer_radius, outer_flat_face_distance, fillet_radius),
+        cuts=(cut_pos_x, cut_neg_x),
+    )
 
     # Meshing
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)

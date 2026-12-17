@@ -19,9 +19,9 @@ COARSE = {
     "slab_in_bath": {"dx": 0.1},
     "biv_ellipsoid": {"char_length": 0.8},
     "cylinder": {"verbose": False, "mesher": "gmsh"},
-    "cylinder_racetrack": {"verbose": False, "char_length": 5.0},
-    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0},
-    "cylinder_cut": {"verbose": False, "char_length": 8.0},
+    "cylinder_racetrack": {"verbose": False, "char_length": 5.0, "mesher": "gmsh"},
+    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0, "mesher": "gmsh"},
+    "cylinder_cut": {"verbose": False, "char_length": 8.0, "mesher": "gmsh"},
     "cylinder_elliptical": {"verbose": False, "mesher": "gmsh"},
 }
 

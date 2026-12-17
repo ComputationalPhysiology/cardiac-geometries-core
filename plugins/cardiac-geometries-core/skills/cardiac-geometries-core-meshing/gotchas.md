@@ -131,12 +131,12 @@ surface triangle's nodes gets the sign wrong on some surfaces.
 points into the wall; in `lv_ellipsoid_flat_base`, the slabs and the BiV every one points out of the
 volume; in the gmsh cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
 the wall while the other surfaces, the inner floor and roof included, point out. The structured
-meshes (`mesher="numpy"`, the default for the slab, `cylinder` and `cylinder_elliptical`) point
-every marked facet out of the volume, the cylinders' `INSIDE` included (into the cavity).
+meshes (`mesher="numpy"`, the default for the slab and the cylinders) point every marked facet out
+of the volume, the cylinders' `INSIDE` markers included (into the cavity).
 **Do instead:** take the outward normal from the volume element the face belongs to (as dolfinx's
 `FacetNormal` does), or check and flip: the check in [meshes.md](meshes.md) counts, per marker, the
 triangles that point out of the volume.
-<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); numpy (2.0 branch): cylinder(floor_thickness=3, roof_thickness=3), cylinder_elliptical and slab, every marker all out; test_agent_skill.py::test_skill_behaviour_claims -->
+<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); numpy (2.0 branch): cylinder(floor_thickness=3, roof_thickness=3), cylinder_elliptical and slab, every marker all out; racetrack, D-shaped and cut cylinders: test_cylinder_profiles.py asserts every facet outward; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## `slab_in_bath` with its Python defaults
 
@@ -152,10 +152,11 @@ the lower y face `y0` (lower case).
 ## Inverted or impossible dimensions are accepted
 
 **What happens:** `cylinder(inner_radius=20, outer_radius=15, mesher="gmsh")` writes a file with
-no elements and no error (the default numpy mesher raises a `ValueError` instead); `cylinder_cut(inner_radius=25)` (outer 20) writes a mesh without complaint; a
-`fillet_radius` too large for the corner is reduced without a word.
-**Why:** only the flat-face distances are checked against the radii (`ValueError`), and the fillet
-is capped at the gap.
+no elements and no error, and `cylinder_cut(inner_radius=25, mesher="gmsh")` (outer 20) writes a
+mesh without complaint (the default numpy mesher raises a `ValueError` for both); with either
+mesher a `fillet_radius` too large for the corner is reduced without a word.
+**Why:** the gmsh versions check only the flat-face distances against the radii (`ValueError`), and
+the fillet is capped at the gap.
 **Do instead:** check inner < outer yourself, and run the check in [meshes.md](meshes.md), which
 reports an empty mesh.
 <!-- verified: cylinder ri 20 ro 15 -> no elements (mesher="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; test_agent_skill.py::test_skill_behaviour_claims -->
@@ -165,8 +166,8 @@ reports an empty mesh.
 **What happens:** code that looks up `"MYOCARDIUM"` or tag 7 works for one shape and fails, or
 silently picks another region, for the next.
 **Why:** the volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`; tags depend on the function, and a
-cylinder's floor or roof adds markers (and, except in `cylinder` and `cylinder_elliptical`, moves
-the volume's tag).
+cylinder's floor or roof adds markers (and, before 2.0, moved the volume's tag in
+`cylinder_D_shaped` and `cylinder_cut`).
 **Do instead:** read the tags from the file by name ([meshes.md](meshes.md)), and check the names in
 [geometries.md](geometries.md).
 <!-- verified: test_agent_skill.py::test_skill_marker_table -->
@@ -195,8 +196,8 @@ elements across it, use a structured mesh from the solver.
 
 **What happens:** following `help(cylinder)` gives another mesh than expected.
 **Why:** some docstrings give old defaults: `cylinder` says outer radius 20, floor and roof 10 and
-`char_length` 10 (the code: 15, 0, 0, 5); `cylinder_cut` says `roof_thickness` defaults to None
-and mirrors the floor (the code: 0.0); `lv_ellipsoid_2D` quotes `lv_ellipsoid`'s metre defaults.
+`char_length` 10 (the code: 15, 0, 0, 5); before 2.0 `cylinder_cut` said `roof_thickness` defaults
+to None and mirrors the floor (the code: 0.0); `lv_ellipsoid_2D` quotes `lv_ellipsoid`'s metre defaults.
 Some `geo` help texts contradict themselves too: `geo cylinder-cut --help` describes
 `--inner-flat-face-distance` and `--outer-flat-face-distance` with "Default is 5.0" and "15.0" in
 the text, while the defaults are 10 and 17.
