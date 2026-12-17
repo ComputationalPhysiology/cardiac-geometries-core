@@ -62,7 +62,9 @@ def test_write_msh_rejects_wrong_node_count(tmp_path):
 def test_write_msh_skips_empty_groups(tmp_path):
     mesh = two_hexes()
     empty = PhysicalGroup("EMPTY", 2, 9, np.zeros((0, 4), dtype=np.int64))
-    path = write_msh(Mesh(mesh.points, mesh.cells, "hexahedron", 1, mesh.groups + (empty,)), tmp_path / "m.msh")
+    path = write_msh(
+        Mesh(mesh.points, mesh.cells, "hexahedron", 1, mesh.groups + (empty,)), tmp_path / "m.msh"
+    )
     text = path.read_text()
     assert "EMPTY" not in text
     assert text.splitlines()[1] == "2.2 0 8"

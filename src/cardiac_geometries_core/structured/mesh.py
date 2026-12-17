@@ -121,7 +121,7 @@ SIMPLEX_EDGES: Dict[str, Tuple[Tuple[int, int], ...]] = {
 
 
 def entity_type(cell_type: str, dim: int) -> str:
-    """Name of the entity type of a physical group of dimension ``dim`` in a mesh of ``cell_type``."""
+    """Name of the entity type of a dimension-``dim`` physical group in a ``cell_type`` mesh."""
     tdim = TDIM[cell_type]
     if dim == tdim:
         return cell_type
