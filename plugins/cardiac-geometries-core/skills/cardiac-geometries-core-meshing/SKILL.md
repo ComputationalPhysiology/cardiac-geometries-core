@@ -81,7 +81,8 @@ explicit yes. The axes that matter:
   `lv_ellipsoid_flat_base` (and `create_benchmark_geometry_land15`, its defaults: the Land et al.
   2015 mechanics benchmark) cuts at a plane and puts the apex at +x. The prolate versions take a
   focal length and confocal coordinates instead of radii. `lv_ellipsoid_2D` gives the half
-  cross-section for an axisymmetric model. The 3D LVs are unstructured gmsh tetrahedra by
+  cross-section for an axisymmetric model (gmsh triangles by default; `mesher="numpy"` or
+  `cell_type="quadrilateral"` for a structured one). The 3D LVs are unstructured gmsh tetrahedra by
   default, or structured with `mesher="numpy"` (no gmsh needed; `cell_type="hexahedron"` keeps
   the hexahedra), whose surfaces are exact and whose `ENDORING`/`EPIRING` are the base rings.
 - **Which cylinder function.** `cylinder_cut` (racetrack or D-shaped, with fillets) and

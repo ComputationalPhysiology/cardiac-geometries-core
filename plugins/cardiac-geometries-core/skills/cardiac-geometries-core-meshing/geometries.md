@@ -69,7 +69,12 @@ The prolate versions (`prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`) 
 defaults (`a` 2) give an LV about 2.7 long and 1.8 across.
 
 `lv_ellipsoid_2D` makes the half cross-section in the plane z = 0 (y ≤ 0) with triangles, for a 2D
-axisymmetric model; its markers are points and curves ([the table](#markers)).
+axisymmetric model; its markers are points and curves ([the table](#markers)). It is gmsh's
+unstructured triangles by default. `mesher="numpy"` (no gmsh needed; `geo lv-ellipsoid-2d --mesher
+numpy`) makes a structured mesh of cells of about `psize_ref`, split into triangles, or kept as
+quadrilaterals with `cell_type="quadrilateral"` (hexahedron means the same; this picks numpy by
+itself, and `mesher="gmsh"` with it raises `ValueError`). Its `order` is 1 or 2, and its
+surfaces and `ENDORING`/`EPIRING` points are exact.
 
 ## Both ventricles
 

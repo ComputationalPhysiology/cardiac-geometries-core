@@ -305,10 +305,13 @@ def gmsh_model(function, path):
 
 
 @needs_gmsh
-@pytest.mark.parametrize("name", ["lv_ellipsoid", "lv_ellipsoid_flat_base", "prolate_lv_ellipsoid"])
+@pytest.mark.parametrize(
+    "name", ["lv_ellipsoid", "lv_ellipsoid_flat_base", "prolate_lv_ellipsoid", "lv_ellipsoid_2D"]
+)
 def test_lv_gmsh_model_unchanged(name, tmp_path):
-    """The gmsh LV bodies build the same model as before this branch (pinned from f5e23b6,
-    identical to main's 1.7.0): the same groups, entities and geometry, on any platform."""
+    """The gmsh LV bodies, the 2D one too, build the same model as before this branch (pinned
+    from f5e23b6 and 3b1bef3, identical to main's 1.7.0): the same groups, entities and
+    geometry, on any platform."""
     pinned = json.loads((Path(__file__).parent / "lv_gmsh_models.json").read_text())[name]
     model = gmsh_model(getattr(cgc, name), tmp_path / "lv.msh")
     assert model.keys() == pinned.keys()

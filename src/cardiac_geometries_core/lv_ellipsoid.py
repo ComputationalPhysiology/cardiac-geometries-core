@@ -475,7 +475,6 @@ def _lv_ellipsoid_gmsh(
     return path
 
 
-@utils.gmsh_session
 def lv_ellipsoid_2D(
     mesh_name: str | Path = "",
     r_short_endo: float = 7.0,
@@ -489,23 +488,25 @@ def lv_ellipsoid_2D(
     mu_base_epi=-math.acos(5 / 20),
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ) -> Path:
-    """Create general LV ellipsoid
+    """Create the half cross-section of the general LV ellipsoid, in the plane z = 0
 
     Parameters
     ----------
     mesh_name : str, optional
         Name of the mesh, by default ""
     r_short_endo : float, optional
-        Shortest radius on the endocardium layer, by default 0.025
+        Shortest radius on the endocardium layer, by default 7.0
     r_short_epi : float, optional
-       Shortest radius on the epicardium layer, by default 0.035
+       Shortest radius on the epicardium layer, by default 10.0
     r_long_endo : float, optional
-        Longest radius on the endocardium layer, by default 0.09
+        Longest radius on the endocardium layer, by default 17.0
     r_long_epi : float, optional
-        Longest radius on the epicardium layer, by default 0.097
+        Longest radius on the epicardium layer, by default 20.0
     psize_ref : float, optional
-        The reference point size (smaller values yield as finer mesh, by default 0.005
+        The reference point size (smaller values yield as finer mesh, by default 3.0
     mu_apex_endo : float, optional
         Angle for the endocardial apex, by default -math.pi
     mu_base_endo : float, optional
@@ -515,15 +516,73 @@ def lv_ellipsoid_2D(
     mu_base_epi : float, optional
         Angle for the epicardial apex, by default -math.acos(5 / 20)
     verbose : bool, optional
-        If True, GMSH will print messages to the console, by default True
+        If True, GMSH will print messages to the console, by default False
+        (only used with mesher="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" (or "triangle") or "hexahedron" (or "quadrilateral"), by default
+        "tetrahedron"
+    mesher : str, optional
+        "gmsh" (unstructured triangles; the default) or "numpy" (structured, no gmsh
+        needed). Quadrilaterals need "numpy".
 
     Returns
     -------
     Path
         Path to the generated gmsh file
     """
+    cell_type, mesher = utils.resolve_mesher(cell_type, mesher, default="gmsh", tdim=2, order=order)
+    if mesher == "gmsh":
+        return _lv_ellipsoid_2D_gmsh(
+            mesh_name,
+            r_short_endo,
+            r_short_epi,
+            r_long_endo,
+            r_long_epi,
+            psize_ref,
+            mu_apex_endo,
+            mu_base_endo,
+            mu_apex_epi,
+            mu_base_epi,
+            verbose,
+            order,
+        )
+
+    from .structured import lv_ellipsoid_2D as structured_lv_ellipsoid_2D, write_msh
+
+    mesh = structured_lv_ellipsoid_2D(
+        r_short_endo=r_short_endo,
+        r_short_epi=r_short_epi,
+        r_long_endo=r_long_endo,
+        r_long_epi=r_long_epi,
+        psize_ref=psize_ref,
+        mu_apex_endo=mu_apex_endo,
+        mu_base_endo=mu_base_endo,
+        mu_apex_epi=mu_apex_epi,
+        mu_base_epi=mu_base_epi,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _lv_ellipsoid_2D_gmsh(
+    mesh_name: str | Path,
+    r_short_endo: float,
+    r_short_epi: float,
+    r_long_endo: float,
+    r_long_epi: float,
+    psize_ref: float,
+    mu_apex_endo: float,
+    mu_base_endo: float,
+    mu_apex_epi: float,
+    mu_base_epi: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 

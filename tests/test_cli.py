@@ -172,6 +172,21 @@ def test_cli_cell_type_option(script, tmp_path: Path):
     assert cell_types == {3, 5}  # quadrilateral boundary facets and hexahedra, no tetrahedra
 
 
+def test_cli_lv_2D_quadrilaterals(tmp_path: Path):
+    path = tmp_path / "out.msh"
+    res = CliRunner().invoke(
+        cli.lv_ellipsoid_2D, [path.as_posix(), "--cell-type", "hexahedron", "--order", "2"]
+    )
+    assert res.exit_code == 0, res.output
+    lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
+    # points, 3-node lines and 9-node quadrilaterals: no triangles
+    assert {int(line.split()[1]) for line in lines} == {15, 8, 10}
+    res = CliRunner().invoke(
+        cli.lv_ellipsoid_2D, [path.as_posix(), "--cell-type", "hexahedron", "--mesher", "gmsh"]
+    )
+    assert isinstance(res.exception, SystemExit) and "numpy" in res.output
+
+
 @pytest.mark.parametrize(
     "args, message",
     [
