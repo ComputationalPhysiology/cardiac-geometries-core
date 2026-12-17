@@ -69,10 +69,10 @@ def _square_edge(corners: np.ndarray, q: int, t: np.ndarray) -> np.ndarray:
     return (1 - t) * corners[q] + t * corners[(q + 1) % 4]
 
 
-def ring_depth(profile: Profile) -> float:
+def ring_depth(profile: Profile, centre_scale: float = CENTRE_SCALE) -> float:
     """The largest distance from the centre square's edge to the profile, along a ring
     block's radial lines: the length the radial cells of the ring span."""
-    corners = CENTRE_SCALE * profile.quarter_points()
+    corners = centre_scale * profile.quarter_points()
     t = np.linspace(0.0, 1.0, 33)
     depth = 0.0
     for q, segments in enumerate(profile.quarter_segments()):
@@ -104,6 +104,7 @@ def ogrid_blocks(
     map3d: Lift,
     faces: Mapping[str, SideMarker],
     n_s: int = 1,
+    centre_scale: float = CENTRE_SCALE,
 ) -> List[Block]:
     """The centre square and the ring blocks of the disc bounded by ``outer``.
 
@@ -116,9 +117,11 @@ def ogrid_blocks(
             ``s = 0`` and ``s = 1``) and ``"outer"`` (the rim; a name, or a name per segment
             label). Leave a key out where the disc meets another block.
         n_s: Cells along ``s``.
+        centre_scale: The centre square's corners are this times the profile's quarter
+            points (pass the same value to :func:`ring_depth`).
     """
     counts = segment_cells(outer, n_quarter)
-    corners = CENTRE_SCALE * outer.quarter_points()
+    corners = centre_scale * outer.quarter_points()
     quarters = outer.quarter_segments()
     s0, s1 = faces.get("s0"), faces.get("s1")
 

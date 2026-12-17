@@ -152,8 +152,8 @@ between functions and between variants.
 | `cylinder_cut` with floor only | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
 
 - In `cylinder` and `cylinder_elliptical` every marker has a fixed tag (2.0 and later; before,
-  `cylinder_elliptical` numbered them in turn, as the other cylinders still do). In those, with
-  only a roof, `INSIDE_TOP` takes the tag `INSIDE_BOTTOM` has with a floor only.
+  `cylinder_elliptical` numbered them in turn, as the other cylinders still do). In the other
+  cylinders, with only a roof, `INSIDE_TOP` takes the tag `INSIDE_BOTTOM` has with a floor only.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.

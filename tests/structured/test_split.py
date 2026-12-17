@@ -3,6 +3,7 @@ import itertools
 
 import numpy as np
 import pytest
+from _helpers import assert_facets_outward
 
 from cardiac_geometries_core.structured import Mesh, PhysicalGroup, write_msh
 from cardiac_geometries_core.structured.blocks import Block, assemble
@@ -492,3 +493,38 @@ def test_split_mesh_reads_in_gmsh(tmp_path, order, make):
             assert count == len(g.entities), g.name
     finally:
         gmsh.finalize()
+
+
+@pytest.mark.parametrize("make", [split_3d, split_2d], ids=["3d", "2d"])
+@pytest.mark.parametrize("order", [1, 2])
+def test_split_keeps_facets_outward(make, order):
+    split = make(order)
+    assert_facets_outward(split)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_assembled_facets_outward(order):
+    """Before splitting: hexahedra (a flipped, curved block among them) and quadrilaterals."""
+    hexes = assemble(boxes((2, 1, 1), size=(2.0, 1.0, 1.0)), order=order, markers=CUBE_MARKERS)
+    assert_facets_outward(hexes)
+    flipped = assemble(
+        [Block(lambda u, v, w: quarter_annulus_3d(v, u, w), (4, 2, 2), ANNULUS_FLIPPED_FACES)],
+        order=order,
+        markers=ANNULUS_MARKERS,
+    )
+    assert_facets_outward(flipped)
+    quads = assemble(
+        [Block(quarter_annulus, (3, 4), ANNULUS_2D_FACES)], order=order, markers=ANNULUS_2D_MARKERS
+    )
+    assert_facets_outward(quads)
+
+
+#: ANNULUS_FACES for the left-handed map with u and v swapped (assemble flips it in w).
+ANNULUS_FLIPPED_FACES = {
+    "v0": "INNER",
+    "v1": "OUTER",
+    "u0": "SIDES",
+    "u1": "SIDES",
+    "w0": "SIDES",
+    "w1": "SIDES",
+}

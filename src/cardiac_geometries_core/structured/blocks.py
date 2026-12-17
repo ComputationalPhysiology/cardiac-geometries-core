@@ -19,6 +19,20 @@ _CELL_TYPE = {3: "hexahedron", 2: "quadrilateral"}
 _FACET_TYPE = {3: "quadrilateral", 2: "line"}
 _AXES = "uvw"
 
+#: The block faces whose grid facets (see :func:`_grid_entities`) point into a positively
+#: oriented block: a face grid of the axes (a, b) has the normal a x b, which is -u on u0,
+#: +v on v1 and +w on w0. In 2D the same faces (u0, v1) run clockwise.
+_INWARD_FACES = ("u0", "v1", "w0")
+#: The node permutation that reverses a facet, per (facet type, order): quadrilateral
+#: corners 0 1 2 3 -> 0 3 2 1 (edge nodes 4 5 6 7 -> 7 6 5 4, the centre 8 stays); lines
+#: swap their ends (the midpoint, node 2, stays).
+_REVERSED = {
+    ("quadrilateral", 1): [0, 3, 2, 1],
+    ("quadrilateral", 2): [0, 3, 2, 1, 7, 6, 5, 4, 8],
+    ("line", 1): [1, 0],
+    ("line", 2): [1, 0, 2],
+}
+
 
 @dataclass(frozen=True)
 class Block:
@@ -235,6 +249,9 @@ def assemble(
 
     Nodes closer than ``1e-9`` times the bounding-box diagonal are merged. A left-handed
     block is flipped in its last direction (w, or v in 2D), and its face names follow.
+    Boundary facets point out of the mesh, as in gmsh: the right-hand normal of a
+    quadrilateral points out of its cell, and a line runs with the cell on its left
+    (counter-clockwise around the domain), its outward normal on the right.
     Groups with no entities are left out; the rest are sorted by (dim, tag).
 
     Raises:
@@ -272,7 +289,10 @@ def assemble(
         for face, name in faces.items():
             axis = _AXES.index(face[0])
             face_ids = np.take(ids, 0 if face[1] == "0" else -1, axis=axis)
-            entities[name].append(_grid_entities(face_ids, _FACET_TYPE[tdim], order))
+            facets = _grid_entities(face_ids, _FACET_TYPE[tdim], order)
+            if face in _INWARD_FACES:
+                facets = facets[:, _REVERSED[(_FACET_TYPE[tdim], order)]]
+            entities[name].append(facets)
 
     def stacked(name: str) -> np.ndarray:
         return (

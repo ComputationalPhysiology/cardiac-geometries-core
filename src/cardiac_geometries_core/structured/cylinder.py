@@ -88,8 +88,9 @@ def cylinder_blocks(
     """The blocks of the cylinder from z = 0 to ``height`` between the profiles ``inner``
     and ``outer`` (``inner`` None: solid), with cells of about ``size``.
 
-    The profiles need corresponding segments with one segment per quarter; the labels of
-    the segments are not used (the markers are ``INSIDE`` and ``OUTSIDE``).
+    The profiles need corresponding segments (the same labels and quarters, see
+    :func:`~.ogrid.annulus_blocks`) with one segment per quarter. The labels don't pick
+    the markers: the sides are ``INSIDE`` and ``OUTSIDE`` whatever the labels.
     """
     n_quarter = cells_along(max(s.length for s in outer.segments), size)
     cavity = height - floor_thickness - roof_thickness

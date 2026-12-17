@@ -3,7 +3,7 @@ import itertools
 
 import numpy as np
 import pytest
-from test_slab import facet_keys, gmsh_group_measures
+from _helpers import assert_facets_outward, facet_keys, gmsh_group_measures
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import structured
@@ -167,6 +167,7 @@ def test_cylinder_numpy(shape, cell_type, order):
             z = {"TOP": height, "BOTTOM": 0.0, "INSIDE_TOP": height - roof, "INSIDE_BOTTOM": floor}
             assert np.abs(nodes[:, 2] - z[g.name]).max() < 1e-12 * height, g.name
     assert union == facet_keys(mesh, boundary_facets(mesh))
+    assert_facets_outward(mesh)
 
     if order == 2:  # the curved cells don't fold inside, and their volume is the shape's
         cavity = np.pi * inner[0] * inner[1] * (height - floor - roof) if not solid else 0.0

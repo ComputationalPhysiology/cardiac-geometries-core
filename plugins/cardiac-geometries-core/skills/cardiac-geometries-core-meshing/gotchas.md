@@ -131,12 +131,12 @@ surface triangle's nodes gets the sign wrong on some surfaces.
 points into the wall; in `lv_ellipsoid_flat_base`, the slabs and the BiV every one points out of the
 volume; in the gmsh cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
 the wall while the other surfaces, the inner floor and roof included, point out. The structured
-meshes (`mesher="numpy"`, the default for the slab, `cylinder` and `cylinder_elliptical`) follow
-no such rule: their facets point either way, even within one marker.
+meshes (`mesher="numpy"`, the default for the slab, `cylinder` and `cylinder_elliptical`) point
+every marked facet out of the volume, the cylinders' `INSIDE` included (into the cavity).
 **Do instead:** take the outward normal from the volume element the face belongs to (as dolfinx's
 `FacetNormal` does), or check and flip: the check in [meshes.md](meshes.md) counts, per marker, the
 triangles that point out of the volume.
-<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); numpy (2.0 branch): cylinder(floor_thickness=3) INSIDE 320 of 320 out, BOTTOM 120 of 170, INSIDE_BOTTOM 50 of 130; slab X1, Z1 all out, X0, Y1, Z0 none; test_agent_skill.py::test_skill_behaviour_claims -->
+<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); numpy (2.0 branch): cylinder(floor_thickness=3, roof_thickness=3), cylinder_elliptical and slab, every marker all out; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## `slab_in_bath` with its Python defaults
 

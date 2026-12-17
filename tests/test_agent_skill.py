@@ -761,6 +761,10 @@ def test_skill_lv_and_biv_claims(tmp_path):
         )[0]
         == 0
     )
+    numpy_cylinder = cardiac_geometries_core.cylinder(tmp_path / "n.msh", floor_thickness=3.0)
+    for name in ("INSIDE", "OUTSIDE", "TOP", "BOTTOM", "INSIDE_BOTTOM"):
+        out, total = _outward(numpy_cylinder, name)
+        assert out == total > 0, f"numpy cylinder's {name} no longer all points out"
     for offset in (0.99, 0.5):
         biv = _quiet(cardiac_geometries_core.biv_ellipsoid, tmp_path / "b.msh", rv_offset_x=offset)
         gmsh.initialize()

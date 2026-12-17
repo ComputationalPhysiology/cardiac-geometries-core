@@ -141,7 +141,7 @@ check_mesh("results/lv.msh")  # the file to check
 - Each marker's bounding box shows where it is: for the LV, `BASE` should lie in one plane, and
   `ENDOPT`/`EPIPT` at the apex.
 - "0 of N point out of the volume" means the marker's triangles all point into the wall, as for
-  `lv_ellipsoid` and the cylinders' inner walls; tell the user if their solver takes normals from the
+  `lv_ellipsoid` and the gmsh cylinders' inner walls (the numpy meshes point all out); tell the user if their solver takes normals from the
   triangles ([gotchas.md](gotchas.md)).
 - Compare the bounding box with the dimensions: for the default flat-based LV it is x from -5 to
   20, y and z from -10 to 10 (to within the mesh: 9.994).
