@@ -1,7 +1,6 @@
 import math
 from pathlib import Path
 
-import gmsh
 
 from . import utils
 
@@ -232,6 +231,7 @@ def lv_ellipsoid(
     Path
         Path to the generated gmsh file
     """
+    gmsh = utils.require_gmsh()
 
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
@@ -406,6 +406,7 @@ def lv_ellipsoid_2D(
     Path
         Path to the generated gmsh file
     """
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
     gmsh.model.add("LV2D")

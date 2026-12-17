@@ -7,9 +7,18 @@ import typing
 import warnings
 from pathlib import Path
 
-import gmsh
-
 T = typing.TypeVar("T")
+
+_GMSH_MISSING = "This needs gmsh. Install it with: pip install cardiac-geometries-core[gmsh]"
+
+
+def require_gmsh() -> types.ModuleType:
+    """Return the gmsh module, or raise an ImportError saying how to install it."""
+    try:
+        import gmsh
+    except ImportError as e:
+        raise ImportError(_GMSH_MISSING) from e
+    return gmsh
 
 
 def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
@@ -25,6 +34,7 @@ def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
+        gmsh = require_gmsh()
         if not gmsh.isInitialized():
             gmsh.initialize()
             try:
@@ -60,6 +70,7 @@ def _save_options(path: Path) -> _SavedOptions:
     of the session itself (terminal output, what to do on errors) are kept, as
     gmsh.initialize sets them.
     """
+    gmsh = require_gmsh()
     verbosity = gmsh.option.getNumber("General.Verbosity")
     terminal = gmsh.option.getNumber("General.Terminal")
     abort_on_error = gmsh.option.getNumber("General.AbortOnError")
@@ -71,6 +82,7 @@ def _save_options(path: Path) -> _SavedOptions:
 
 
 def _restore_options(saved: _SavedOptions) -> None:
+    gmsh = require_gmsh()
     gmsh.option.restoreDefaults()
     gmsh.option.setNumber("General.Verbosity", 0)  # don't log reading the file
     gmsh.merge(saved.path.as_posix())
@@ -84,6 +96,7 @@ def _remove_new_models(models: list[str], current: str) -> None:
     allows several models with the same name, so the new models are found by
     their number, not their name.
     """
+    gmsh = require_gmsh()
     while len(gmsh.model.list()) > len(models):
         gmsh.model.remove()
     # remove() makes the last model current. With a unique name, setCurrent finds
@@ -94,6 +107,7 @@ def _remove_new_models(models: list[str], current: str) -> None:
 
 def has_netgen() -> bool:
     """Whether the running gmsh is built with the Netgen optimizer (gmsh must be initialized)."""
+    gmsh = require_gmsh()
     return "Netgen" in gmsh.option.getString("General.BuildOptions").split()
 
 
@@ -120,6 +134,7 @@ def _warn_no_netgen() -> None:
 
 def enable_netgen_optimizer() -> None:
     """Turn on gmsh's Netgen optimization after 3D meshing, or warn if gmsh has no Netgen."""
+    gmsh = require_gmsh()
     if has_netgen():
         gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
     else:
@@ -128,6 +143,7 @@ def enable_netgen_optimizer() -> None:
 
 def optimize_netgen() -> None:
     """Optimize the current mesh with Netgen, or warn if gmsh has no Netgen."""
+    gmsh = require_gmsh()
     if has_netgen():
         gmsh.model.mesh.optimize("Netgen")
     else:
@@ -153,6 +169,7 @@ def set_order(order: int) -> None:
     order : int
         Order of the mesh elements
     """
+    gmsh = require_gmsh()
     if order < 1:
         raise ValueError(f"The order of the mesh must be at least 1, got {order}")
     if order == 1:

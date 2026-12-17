@@ -3,7 +3,6 @@ import math
 import typing
 import logging
 
-import gmsh
 
 from . import utils
 
@@ -46,6 +45,7 @@ def cylinder(
     order : int, optional
         Order of the mesh elements, by default 1
     """
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
     logger.info("--- Generating Cylinder ---")
@@ -199,6 +199,7 @@ def cylinder_racetrack(
     order : int, optional
         Order of the mesh elements, by default 1
     """
+    gmsh = utils.require_gmsh()
     if inner_flat_face_distance >= inner_radius:
         raise ValueError("The 'inner_flat_face_distance' must be less than the 'inner_radius'.")
     if outer_flat_face_distance >= outer_radius:
@@ -395,6 +396,7 @@ def cylinder_D_shaped(
         Order of the mesh elements, by default 1
 
     """
+    gmsh = utils.require_gmsh()
 
     if inner_flat_face_distance >= inner_radius:
         raise ValueError("The 'inner_flat_face_distance' must be less than the 'inner_radius'.")
@@ -582,6 +584,7 @@ def _add_quadrant_wire(radius, x_cut, r_fillet, quadrant: int, is_cut: bool):
     is_cut : bool
         Whether this quadrant has a flat cut.
     """
+    gmsh = utils.require_gmsh()
     # Determine start and end points for a standard circle quadrant
     # Q1: (R,0)->(0,R), Q2: (0,R)->(-R,0), etc.
     # However, it is easier to build generic "Path A" (Cut) vs "Path B" (Arc)
@@ -713,6 +716,7 @@ def _build_profile(radius, flat_dist, r_fillet, cut_pos_x: bool = True, cut_neg_
     cut_neg_x : bool
         Whether to cut the negative-x side.
     """
+    gmsh = utils.require_gmsh()
     loop_curves = []
     # Q1 (East -> North)
     loop_curves.extend(_add_quadrant_wire(radius, flat_dist, r_fillet, 1, cut_pos_x))
@@ -774,6 +778,7 @@ def cylinder_cut(
     order : int, optional
         Order of the mesh elements, by default 1
     """
+    gmsh = utils.require_gmsh()
 
     if inner_flat_face_distance >= inner_radius:
         raise ValueError("inner_flat_face_distance must be < inner_radius")
@@ -965,6 +970,7 @@ def cylinder_elliptical(
     order : int, optional
         Order of the mesh elements, by default 1
     """
+    gmsh = utils.require_gmsh()
 
     # --- 1. Handle Defaults for Ellipse vs Circle ---
     # If Y-radii are missing, we assume a standard circular cylinder

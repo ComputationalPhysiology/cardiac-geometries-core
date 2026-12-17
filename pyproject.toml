@@ -13,7 +13,6 @@ keywords = ["cardiac", "geometry"]
 urls = {Homepage = "https://github.com/ComputationalPhysiology/cardiac-geometries-core" }
 requires-python = ">=3.8"
 dependencies = [
-    "gmsh",
     "numpy",
     "rich-click"
 ]
@@ -23,6 +22,9 @@ file = "README.md"
 content-type = "text/markdown"
 
 [project.optional-dependencies]
+gmsh = [
+    "gmsh",
+]
 dev = [
     "bump-my-version",
     "ipython",
@@ -40,6 +42,7 @@ docs = [
     "jupyter-book<2.0"
 ]
 test = [
+    "gmsh",
     "pre-commit",
     "pytest",
     "pytest-cov",

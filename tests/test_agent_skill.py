@@ -19,9 +19,10 @@ from pathlib import Path
 from typing import Any
 
 import click
-import gmsh
 import numpy as np
 import pytest
+
+gmsh = pytest.importorskip("gmsh")
 
 import cardiac_geometries_core
 from cardiac_geometries_core import cli

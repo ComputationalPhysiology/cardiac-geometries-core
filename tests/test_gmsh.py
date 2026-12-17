@@ -2,6 +2,8 @@ import pytest
 
 import cardiac_geometries_core as cgc
 
+gmsh = pytest.importorskip("gmsh")
+
 
 def test_lv_prolate_flat_base(tmp_path):
     mesh_path = tmp_path.with_suffix(".msh")

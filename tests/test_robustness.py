@@ -3,9 +3,10 @@
 import os
 import sys
 
-import gmsh
 import numpy as np
 import pytest
+
+gmsh = pytest.importorskip("gmsh")
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import utils

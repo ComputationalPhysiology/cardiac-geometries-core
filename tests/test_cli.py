@@ -1,10 +1,15 @@
+import importlib.util
 from pathlib import Path
-import gmsh
 import pytest
 from cardiac_geometries_core import cli
 from click.testing import CliRunner
 
+needs_gmsh = pytest.mark.skipif(
+    importlib.util.find_spec("gmsh") is None, reason="These cases run gmsh, which is not installed"
+)
 
+
+@needs_gmsh
 @pytest.mark.parametrize(
     "script",
     [
@@ -38,6 +43,7 @@ def test_script(script, tmp_path: Path):
     assert path.is_file()
 
 
+@needs_gmsh
 @pytest.mark.parametrize(
     "mode",
     [
@@ -53,6 +59,7 @@ def test_cylinder_cut(mode: str, tmp_path: Path):
     assert path.is_file()
 
 
+@needs_gmsh
 def test_cylinders_with_roof_and_floor(tmp_path: Path):
     runner = CliRunner()
     path = tmp_path.with_suffix(".msh")
@@ -78,6 +85,8 @@ def test_cylinders_with_roof_and_floor(tmp_path: Path):
 
 def element_orders(path: Path) -> set[int]:
     """Return the orders of the elements of highest dimension in the mesh file"""
+    import gmsh
+
     gmsh.initialize()
     try:
         gmsh.merge(path.as_posix())
@@ -88,6 +97,7 @@ def element_orders(path: Path) -> set[int]:
         gmsh.finalize()
 
 
+@needs_gmsh
 @pytest.mark.parametrize("order", [2, 3])
 @pytest.mark.parametrize(
     "script",

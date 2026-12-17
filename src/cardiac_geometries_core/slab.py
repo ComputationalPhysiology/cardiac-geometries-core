@@ -1,5 +1,4 @@
 from pathlib import Path
-import gmsh
 import numpy as np
 
 from . import utils
@@ -39,6 +38,7 @@ def slab(
     Path
         Path to the mesh file
     """
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
@@ -144,6 +144,7 @@ def slab_in_bath(
     Path
         Path to the mesh file
     """
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
