@@ -342,3 +342,61 @@ def test_check_conforming_finds_mismatched_higher_order_nodes():
     broken = dataclasses.replace(mesh, points=points, cells=cells)
     with pytest.raises(ValueError, match="higher-order"):
         check_conforming(broken)
+
+
+# --- Review fixes -------------------------------------------------------------------------
+
+
+def test_left_handed_2d_map_is_flipped():
+    def mirrored(u, v):
+        return np.stack([u, -v, np.zeros_like(u)], axis=-1)  # y in [-1, 0], left-handed
+
+    markers = {"X0": (1, 1), "X1": (1, 2), "Y0": (1, 3), "Y1": (1, 4), "Domain": (2, 5)}
+    faces = {"u0": "X0", "u1": "X1", "v0": "Y0", "v1": "Y1"}
+    for order in (1, 2):
+        mesh = assemble([Block(mirrored, (3, 2), faces)], order=order, markers=markers)
+        assert scaled_jacobians(mesh).min() > 0
+        np.testing.assert_array_equal(mesh.points[mesh.group("Y0").entities][..., 1], 0.0)
+        np.testing.assert_array_equal(mesh.points[mesh.group("Y1").entities][..., 1], -1.0)
+
+
+@pytest.mark.parametrize("between", [("X0", "X0"), ("X0", "Y0", "Z0"), ("X0",)])
+def test_ridge_needs_two_different_markers(between):
+    markers = {**CUBE_MARKERS, "R": (1, 8)}
+    with pytest.raises(ValueError, match="ridge 'R'"):
+        assemble(two_cubes(), order=1, markers=markers, ridges={"R": between})
+
+
+def test_empty_ridge_is_an_error():
+    markers = {**CUBE_MARKERS, "R": (1, 8)}
+    with pytest.raises(ValueError, match="ridge 'R' between 'X0' and 'X1'"):
+        assemble(two_cubes(), order=1, markers=markers, ridges={"R": ("X0", "X1")})
+
+
+def test_unmarked_boundary_facet_error_names_its_centroid():
+    blocks = two_cubes((1, 1, 1))
+    faces = {k: v for k, v in blocks[0].faces.items() if k != "u0"}
+    with pytest.raises(ValueError, match=r"at \[0\.0, 0\.5, 0\.5\] has no marker"):
+        assemble(
+            [dataclasses.replace(blocks[0], faces=faces), blocks[1]], order=1, markers=CUBE_MARKERS
+        )
+
+
+@pytest.mark.parametrize(
+    "length, size", [(np.inf, 1.0), (np.nan, 1.0), (1.0, np.inf), (1.0, np.nan)]
+)
+def test_cells_along_rejects_non_finite(length, size):
+    with pytest.raises(ValueError, match="finite"):
+        cells_along(length, size)
+
+
+@pytest.mark.parametrize("n", [(2.0, 2, 2), (2.5, 2, 2), (True, 2, 2)])
+def test_block_needs_integer_cell_counts(n):
+    block = dataclasses.replace(two_cubes()[0], n=n)
+    with pytest.raises(ValueError, match="integer"):
+        assemble([block], order=1, markers=CUBE_MARKERS)
+
+
+def test_block_accepts_numpy_integer_cell_counts():
+    blocks = [dataclasses.replace(b, n=tuple(np.int64(2) for _ in range(3))) for b in two_cubes()]
+    assert len(assemble(blocks, order=1, markers=CUBE_MARKERS).cells) == 16

@@ -210,8 +210,10 @@ def _check_facet_groups(mesh: Mesh, keys: np.ndarray, counts: np.ndarray) -> Non
     unmarked = ~rows_in(boundary, distinct)
     if np.any(unmarked):
         k = np.flatnonzero(unmarked)[0]
+        centroid = np.asarray(mesh.points)[boundary[k]].mean(axis=0)
         raise ValueError(
-            f"Boundary facet {boundary[k].tolist()} has no marker (is a block face unmatched?)"
+            f"Boundary facet {boundary[k].tolist()} at {centroid.tolist()} has no marker "
+            "(is a block face unmatched?)"
         )
 
 

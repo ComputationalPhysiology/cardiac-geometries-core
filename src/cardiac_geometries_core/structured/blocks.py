@@ -44,6 +44,8 @@ def cells_along(length: float, size: float, minimum: int = 1, even: bool = False
     A quotient within 1e-9 (relative) above an integer counts as that integer, so round-off
     in ``length / size`` does not add a cell.
     """
+    if not (math.isfinite(length) and math.isfinite(size)):
+        raise ValueError(f"The length and size must be finite, got length={length}, size={size}")
     if not size > 0:
         raise ValueError(f"The cell size must be positive, got size={size}")
     if not length >= 0:
@@ -165,7 +167,9 @@ def _validate(
         raise ValueError(f"markers needs exactly one entry of dimension {tdim}, got {cell_groups}")
     valid_faces = {f"{axis}{side}" for axis in _AXES[:tdim] for side in "01"}
     for i, block in enumerate(blocks):
-        if any(int(k) < 1 for k in block.n):
+        if not all(isinstance(k, (int, np.integer)) and not isinstance(k, bool) for k in block.n):
+            raise ValueError(f"Block {i} needs integer cell counts, got n={tuple(block.n)}")
+        if any(k < 1 for k in block.n):
             raise ValueError(
                 f"Block {i} needs at least one cell per direction, got n={tuple(block.n)}"
             )
@@ -177,6 +181,10 @@ def _validate(
             check_marker(name, tdim - 1, "facet")
     for name, between in ridges.items():
         check_marker(name, tdim - 2, "ridge")
+        if len(between) != 2 or between[0] == between[1]:
+            raise ValueError(
+                f"The ridge {name!r} needs two different facet markers, got {tuple(between)}"
+            )
         for facet_name in between:
             check_marker(facet_name, tdim - 1, f"facet (of ridge {name!r})")
     for name, coordinates in peaks.items():
@@ -188,6 +196,8 @@ def _validate(
 
 def _ridge(facets_a: np.ndarray, facets_b: np.ndarray, tdim: int, order: int) -> np.ndarray:
     """The edges (3D) or nodes (2D) shared by a facet of ``facets_a`` and one of ``facets_b``."""
+    if len(facets_a) == 0 or len(facets_b) == 0:
+        return np.zeros((0, 1 if tdim == 2 else order + 1), dtype=np.int64)
     if tdim == 2:
         return np.intersect1d(facets_a[:, :2], facets_b[:, :2]).reshape(-1, 1)
 
@@ -270,8 +280,10 @@ def assemble(
         )
 
     for name, (a, b) in ridges.items():
-        if entities[a] and entities[b]:
-            entities[name].append(_ridge(stacked(a), stacked(b), tdim, order))
+        ridge = _ridge(stacked(a), stacked(b), tdim, order)
+        if len(ridge) == 0:
+            raise ValueError(f"The ridge {name!r} between {a!r} and {b!r} has no entities")
+        entities[name].append(ridge)
     for name, coordinates in peaks.items():
         distance = np.linalg.norm(points - np.asarray(coordinates, dtype=np.float64), axis=1)
         nodes = np.flatnonzero(distance < tol)
