@@ -11,6 +11,7 @@ from test_cylinder import CYLINDER_MARKERS, quadrature_volume
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import structured
 from cardiac_geometries_core.structured import profiles
+from cardiac_geometries_core.structured.cylinder import HEXAHEDRON_FLOOR
 from cardiac_geometries_core.structured.quality import (
     boundary_facets,
     check_conforming,
@@ -252,9 +253,9 @@ def test_profile_cylinder_coarse(shape, cell_type):
     assert scaled_jacobians(mesh).min() > 0
 
 
-# Accepted flats near the numpy mesher's limits (structured.cylinder.JUNCTION_MISMATCH and
-# LARGEST_INNER_JUNCTION), from the random sweep in the Task 7 report: the junction angles'
-# difference near 0 and near 28 degrees, the inner one near 70.
+# Flats far apart in angle (the inner and outer flats' junctions with their circles differ
+# by up to 28 degrees, the inner one up to 70 degrees from the x-axis), from the random
+# sweep in the Task 7 report: they keep the quality floor.
 NEAR_LIMITS = [
     ("cylinder_racetrack", {"inner_flat_face_distance": 5.22, "outer_flat_face_distance": 8.07}),
     ("cylinder_racetrack", {"inner_flat_face_distance": 5.2, "outer_flat_face_distance": 15.58}),
@@ -275,7 +276,7 @@ NEAR_LIMITS = [
 
 @pytest.mark.parametrize("name, kwargs", NEAR_LIMITS)
 def test_profile_cylinder_near_limits(name, kwargs):
-    """Accepted shapes keep the quality floor the limits were chosen for."""
+    """Shapes far from the guard keep a quality floor: hexahedra 0.1, tetrahedra 0.05."""
     function = getattr(structured, name)
     hexahedra = function(cell_type="hexahedron", **kwargs)
     tetrahedra = function(cell_type="tetrahedron", **kwargs)
@@ -284,37 +285,79 @@ def test_profile_cylinder_near_limits(name, kwargs):
     assert scaled_jacobians(tetrahedra).min() >= 0.05
 
 
-@pytest.mark.parametrize(
-    "name, inner, outer, extra",
-    [
-        ("cylinder_racetrack", 0.65, 18, {}),
-        ("cylinder_racetrack", 0.65, 19.6, {}),
-        ("cylinder_racetrack", 3.9, 19.6, {}),
-        ("cylinder_racetrack", 6, 19, {}),
-        ("cylinder_racetrack", 3.9, 18, {}),
-        ("cylinder_racetrack", 11.7, 12, {}),
-        ("cylinder_D_shaped", 0.65, 18, {}),
-        ("cylinder_D_shaped", 3.9, 19.6, {}),
-        ("cylinder_D_shaped", 3, 17, {}),
-        ("cylinder_cut", 3.9, 18, {"fillet_radius": 2}),
-        ("cylinder_cut", 11.7, 12, {}),
+# Shapes a reviewer found sensible: they must mesh, within the floor.
+SENSIBLE = [
+    *[
+        ("cylinder_cut", {"mode": "d_shaped", "inner_radius": 10, "outer_radius": 20,
+                          "inner_flat_face_distance": 5, "outer_flat_face_distance": 15,
+                          "fillet_radius": fillet})
+        for fillet in (None, 3, 5, 7, 9)
     ],
-)
-def test_profile_cylinder_rejects_mismatched_flats(name, inner, outer, extra):
-    """Flats whose junctions the O-grid can't follow (they used to fold the wall's cells or
-    make them nearly flat) raise an error naming both flat distances, and point at gmsh."""
-    with pytest.raises(ValueError, match="inner_flat_face_distance") as error:
-        getattr(structured, name)(
-            inner_flat_face_distance=inner, outer_flat_face_distance=outer, **extra
-        )
-    assert "outer_flat_face_distance=" in str(error.value)
-    assert 'mesher="gmsh"' in str(error.value)
+    ("cylinder_racetrack", {"inner_flat_face_distance": 10, "outer_flat_face_distance": 15}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 12, "outer_flat_face_distance": 18}),
+    # Solid: the inner flat is never used.
+    ("cylinder_D_shaped", {"floor_thickness": 20, "roof_thickness": 20,
+                           "inner_flat_face_distance": 2}),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])
+@pytest.mark.parametrize("name, kwargs", SENSIBLE)
+def test_profile_cylinder_sensible_shapes(name, kwargs, cell_type):
+    mesh = getattr(structured, name)(cell_type=cell_type, **kwargs)
+    check_conforming(mesh)
+    assert scaled_jacobians(mesh).min() >= (0.1 if cell_type == "hexahedron" else 0.05)
+
+
+# Shapes whose wall cells fold or flatten near the flats' ends (the inner and outer flats
+# at very different angular positions).
+DIFFICULT = [
+    ("cylinder_racetrack", {"inner_flat_face_distance": 0.65, "outer_flat_face_distance": 18}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 0.65, "outer_flat_face_distance": 19.6}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 3.9, "outer_flat_face_distance": 18}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 3.9, "outer_flat_face_distance": 19.6}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 6, "outer_flat_face_distance": 19}),
+    ("cylinder_D_shaped", {"inner_flat_face_distance": 3, "outer_flat_face_distance": 17}),
+    ("cylinder_cut", {"inner_flat_face_distance": 3.9, "outer_flat_face_distance": 18,
+                      "fillet_radius": 2}),
+    ("cylinder_cut", {"inner_flat_face_distance": 11.7, "outer_flat_face_distance": 12}),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])
+@pytest.mark.parametrize("name, kwargs", DIFFICULT)
+def test_profile_cylinder_guard(name, kwargs, cell_type):
+    """Each difficult shape either meshes with hexahedra within HEXAHEDRON_FLOOR (the guard
+    looks at the hexahedra for either cell type), or raises an error that names the profile
+    parameters with their values, says what helps, and points at gmsh."""
+    function = getattr(structured, name)
+    try:
+        mesh = function(cell_type=cell_type, **kwargs)
+    except ValueError as error:
+        message = str(error)
+        for key in ("inner_flat_face_distance", "outer_flat_face_distance"):
+            assert f"{key}={kwargs[key]}" in message
+        if name == "cylinder_cut":
+            assert "fillet_radius" in message
+        assert "similar angular positions" in message and "char_length" in message
+        assert 'mesher="gmsh" can mesh this shape' in message
+    else:
+        check_conforming(mesh)
+        assert scaled_jacobians(mesh).min() > 0
+        hexahedra = function(cell_type="hexahedron", **kwargs)
+        assert scaled_jacobians(hexahedra).min() >= HEXAHEDRON_FLOOR
+
+
+def test_profile_cylinder_guard_keeps_the_fold_error():
+    with pytest.raises(ValueError, match="fold") as error:
+        structured.cylinder_racetrack(inner_flat_face_distance=0.65, outer_flat_face_distance=18)
+    assert "inverted or degenerate" in str(error.value.__cause__)
 
 
 def test_profile_cylinder_fillet_error_names_side_and_default():
     with pytest.raises(ValueError, match="inner fillet") as error:
         structured.cylinder_cut(inner_flat_face_distance=3.0)
-    assert "fillet_radius=None, which means the smaller gap 3" in str(error.value)
+    assert "the default fillet_radius = 3" in str(error.value)
 
 
 @pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])

@@ -9,13 +9,15 @@ the outer profile, extruded.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
 from .blocks import Block, cells_along
 from .build import build_mesh
 from .mesh import Mesh
+from .quality import scaled_jacobians
+from .split import to_simplices
 from .ogrid import (
     SideMarker,
     annulus_blocks,
@@ -32,7 +34,6 @@ from .profiles import (
     cut,
     d_shaped,
     ellipse,
-    junction_angle,
     racetrack,
 )
 
@@ -266,57 +267,71 @@ def _check_cut_sides(
         )
 
 
-#: The flat sides the numpy mesher accepts, as junction angles (where a flat meets its
-#: circle or fillet, see :func:`~.profiles.junction_angle`), from a sweep of the flat
-#: distances of all three generators at their default sizes, open and closed: accepted
-#: shapes give a smallest scaled Jacobian of at least 0.1 (hexahedra) and 0.05
-#: (tetrahedra). Beyond them the wall's cells at the flats' ends get sharp or fold.
-LARGEST_INNER_JUNCTION = math.radians(70.0)
-JUNCTION_MISMATCH = (0.0, math.radians(28.0))
+#: The smallest scaled Jacobian of the hexahedra of a cylinder with flat sides (before any
+#: split into tetrahedra). Below it the generator raises (see :func:`_guarded_cylinder`).
+#: The hexahedra's scaled Jacobian measures their angles, which flats at very different
+#: angular positions inside and outside spoil; the tetrahedra's also falls with the cells'
+#: aspect ratio (thin floors, coarse sizes), which the guard leaves alone, as for the other
+#: shapes.
+HEXAHEDRON_FLOOR = 0.1
 
 
-def _check_junctions(
-    inner_flat_face_distance: float,
-    outer_flat_face_distance: float,
-    inner_angle: float,
-    outer_angle: float,
-) -> None:
-    """Reject flats the O-grid can't mesh well (see :data:`JUNCTION_MISMATCH`)."""
-    values = (
-        f"inner_flat_face_distance={inner_flat_face_distance}, "
-        f"outer_flat_face_distance={outer_flat_face_distance}"
-    )
-    gmsh = 'mesher="gmsh" can mesh this shape'
-    if inner_angle > LARGEST_INNER_JUNCTION:
-        raise ValueError(
-            f"inner_flat_face_distance is too small for the numpy mesher ({values}): the "
-            f"inner flat meets its circle at {math.degrees(inner_angle):.1f} degrees, more "
-            f"than {math.degrees(LARGEST_INNER_JUNCTION):g}; {gmsh}"
-        )
-    low, high = JUNCTION_MISMATCH
-    mismatch = inner_angle - outer_angle
-    if not low <= mismatch <= high:
-        raise ValueError(
-            "inner_flat_face_distance and outer_flat_face_distance don't match for the numpy "
-            f"mesher ({values}): the flats meet their circles at "
-            f"{math.degrees(inner_angle):.1f} (inner) and {math.degrees(outer_angle):.1f} "
-            f"(outer) degrees, a difference of {math.degrees(mismatch):.1f}; it must be "
-            f"{math.degrees(low):g} to {math.degrees(high):g}; {gmsh}"
-        )
-
-
-def _cut_cylinder(
-    inner: Profile,
-    outer: Profile,
+def _guarded_cylinder(
+    inner: Optional[Callable[[], Profile]],
+    outer: Callable[[], Profile],
     height: float,
     floor_thickness: float,
     roof_thickness: float,
     char_length: float,
     cell_type: str,
     order: int,
+    parameters: str,
+    fillet: bool,
 ) -> Mesh:
-    blocks = cylinder_blocks(inner, outer, height, floor_thickness, roof_thickness, char_length)
-    return build_mesh(blocks, cell_type, order, MARKERS)
+    """Build a cylinder with flat sides, and raise a ValueError if its hexahedra come out
+    folded or poorer than :data:`HEXAHEDRON_FLOOR` (for either ``cell_type``).
+
+    ``inner`` and ``outer`` make the profiles; ``inner`` is None (and not called) for a
+    solid cylinder. ``parameters`` names the profile parameters and their values for the
+    error message; ``fillet`` says whether a fillet radius is involved.
+    """
+    hints = (
+        "bring the inner and outer flats to similar angular positions (similar "
+        "flat_face_distance / radius ratios)"
+        + ("; use a smaller fillet_radius" if fillet else "")
+        + "; or use a smaller char_length"
+    )
+
+    def poor(what: str) -> ValueError:
+        return ValueError(
+            f"The numpy mesher can't mesh this cylinder well ({parameters}): {what}. "
+            f'What tends to help: {hints}. mesher="gmsh" can mesh this shape.'
+        )
+
+    solid = height - floor_thickness - roof_thickness <= 0
+    inner_profile = None if inner is None or solid else inner()
+    blocks = cylinder_blocks(
+        inner_profile, outer(), height, floor_thickness, roof_thickness, char_length
+    )
+    try:
+        mesh = build_mesh(blocks, "hexahedron", order, MARKERS)
+    except ValueError as e:
+        if "inverted or degenerate" not in str(e):
+            raise
+        raise poor("its cells fold over") from e
+    worst = float(scaled_jacobians(mesh).min())
+    if worst < HEXAHEDRON_FLOOR:
+        raise poor(
+            f"its hexahedra's worst scaled Jacobian is {worst:.3g}, below {HEXAHEDRON_FLOOR:g}"
+        )
+    return to_simplices(mesh) if cell_type == "tetrahedron" else mesh
+
+
+def _flats(inner_flat_face_distance: float, outer_flat_face_distance: float) -> str:
+    return (
+        f"inner_flat_face_distance={inner_flat_face_distance}, "
+        f"outer_flat_face_distance={outer_flat_face_distance}"
+    )
 
 
 def cylinder_racetrack(
@@ -334,25 +349,23 @@ def cylinder_racetrack(
 
     The sides are marked ``INSIDE_CURVED``/``INSIDE_FLAT`` and
     ``OUTSIDE_CURVED``/``OUTSIDE_FLAT``. ``cell_type`` is "tetrahedron" or "hexahedron".
+    A shape whose hexahedra would fold or fall below :data:`HEXAHEDRON_FLOOR` raises a
+    ValueError.
     """
     _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
     _check_positive(char_length=char_length)
     _check_heights(height, 0.0, 0.0)
-    _check_junctions(
-        inner_flat_face_distance,
-        outer_flat_face_distance,
-        junction_angle(inner_radius, inner_flat_face_distance, None),
-        junction_angle(outer_radius, outer_flat_face_distance, None),
-    )
-    return _cut_cylinder(
-        racetrack(inner_radius, inner_flat_face_distance),
-        racetrack(outer_radius, outer_flat_face_distance),
+    return _guarded_cylinder(
+        lambda: racetrack(inner_radius, inner_flat_face_distance),
+        lambda: racetrack(outer_radius, outer_flat_face_distance),
         height,
         0.0,
         0.0,
         char_length,
         cell_type,
         order,
+        _flats(inner_flat_face_distance, outer_flat_face_distance),
+        fillet=False,
     )
 
 
@@ -373,21 +386,20 @@ def cylinder_D_shaped(
     _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
     _check_positive(char_length=char_length)
     _check_heights(height, floor_thickness, roof_thickness)
-    _check_junctions(
-        inner_flat_face_distance,
-        outer_flat_face_distance,
-        junction_angle(inner_radius, inner_flat_face_distance, None),
-        junction_angle(outer_radius, outer_flat_face_distance, None),
-    )
-    return _cut_cylinder(
-        d_shaped(inner_radius, inner_flat_face_distance),
-        d_shaped(outer_radius, outer_flat_face_distance),
+    solid = floor_thickness + roof_thickness >= height
+    return _guarded_cylinder(
+        lambda: d_shaped(inner_radius, inner_flat_face_distance),
+        lambda: d_shaped(outer_radius, outer_flat_face_distance),
         height,
         floor_thickness,
         roof_thickness,
         char_length,
         cell_type,
         order,
+        f"outer_flat_face_distance={outer_flat_face_distance}"
+        if solid
+        else _flats(inner_flat_face_distance, outer_flat_face_distance),
+        fillet=False,
     )
 
 
@@ -409,50 +421,51 @@ def cylinder_cut(
     corners rounded by fillets, which are marked CURVED.
 
     As in the gmsh version, ``fillet_radius`` None means the smaller of the two gaps
-    radius - flat distance, and each side's fillet is at most 0.99 of its own gap.
+    radius - flat distance, and each side's fillet is at most 0.99 of its own gap. Each
+    fillet must be smaller than its side's flat distance (a numpy-only restriction).
     """
     if mode not in CUT_MODES:
         raise ValueError(f"mode must be one of {sorted(CUT_MODES)}, got mode={mode!r}")
     _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
     _check_positive(char_length=char_length)
     _check_heights(height, floor_thickness, roof_thickness)
+    solid = floor_thickness + roof_thickness >= height
     gaps = (inner_radius - inner_flat_face_distance, outer_radius - outer_flat_face_distance)
     given = fillet_radius
     if fillet_radius is None:
         fillet_radius = min(gaps)
     if not (math.isfinite(fillet_radius) and fillet_radius > 0):
         raise ValueError(f"fillet_radius must be positive, got fillet_radius={fillet_radius}")
+    fillet_text = (
+        f"fillet_radius={given}"
+        if given is not None
+        else f"the default fillet_radius = {fillet_radius:g} (the smaller gap)"
+    )
     inner_fillet, outer_fillet = (min(fillet_radius, 0.99 * gap) for gap in gaps)
-    for side, fillet, flat in (
-        ("inner", inner_fillet, inner_flat_face_distance),
-        ("outer", outer_fillet, outer_flat_face_distance),
-    ):
+    sides = [("outer", outer_fillet, outer_flat_face_distance)]
+    if not solid:
+        sides.insert(0, ("inner", inner_fillet, inner_flat_face_distance))
+    for side, fillet, flat in sides:
         if not fillet < flat:
-            source = (
-                f"fillet_radius={given}"
-                if given is not None
-                else f"fillet_radius=None, which means the smaller gap {fillet_radius:g}"
-            )
             raise ValueError(
                 f"The {side} fillet ({fillet:g}) must be less than {side}_flat_face_distance "
-                f"({flat:g}) for the numpy mesher, or it reaches past the y-axis ({source}); "
-                'pass a smaller fillet_radius, or use mesher="gmsh"'
+                f"({flat:g}) for the numpy mesher, or it reaches past the y-axis "
+                f'({fillet_text}); pass a smaller fillet_radius, or use mesher="gmsh"'
             )
-    inner = cut(inner_radius, inner_flat_face_distance, mode, inner_fillet)
-    outer = cut(outer_radius, outer_flat_face_distance, mode, outer_fillet)
-    _check_junctions(
-        inner_flat_face_distance,
-        outer_flat_face_distance,
-        junction_angle(inner_radius, inner_flat_face_distance, inner_fillet),
-        junction_angle(outer_radius, outer_flat_face_distance, outer_fillet),
+    flats = (
+        f"outer_flat_face_distance={outer_flat_face_distance}"
+        if solid
+        else _flats(inner_flat_face_distance, outer_flat_face_distance)
     )
-    return _cut_cylinder(
-        inner,
-        outer,
+    return _guarded_cylinder(
+        lambda: cut(inner_radius, inner_flat_face_distance, mode, inner_fillet),
+        lambda: cut(outer_radius, outer_flat_face_distance, mode, outer_fillet),
         height,
         floor_thickness,
         roof_thickness,
         char_length,
         cell_type,
         order,
+        f"{flats}, {fillet_text}",
+        fillet=True,
     )

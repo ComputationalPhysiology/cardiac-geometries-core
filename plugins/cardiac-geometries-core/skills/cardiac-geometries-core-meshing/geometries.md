@@ -121,13 +121,16 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   same markers. In the numpy mesh each flat and each curved part (a fillet joins its arc) gets
   at least one cell along it, so a short flat (a flat-face distance close to the radius) makes
   thin cells through the whole wall and height.
-- Limits of the numpy mesher only (2.0; `mesher="gmsh"` meshes these shapes). It raises a
-  `ValueError` naming `inner_flat_face_distance` and `outer_flat_face_distance` when the inner
-  flat meets its circle (or fillet) more than 70° from the x-axis (a flat closer to the centre
-  than about 0.34 times the radius), or when that angle is not 0° to 28° larger than the outer
-  flat's: the walls' cells at the flats' ends would fold or flatten. In `cylinder_cut` each
-  fillet must also be smaller than its flat-face distance. Within the limits the worst scaled
-  Jacobian, at the default sizes, is at least 0.1 for hexahedra and 0.05 for tetrahedra.
+- A quality guard in the numpy mesher only (2.0; `mesher="gmsh"` meshes these shapes). Inner
+  and outer flats at very different angular positions (very different flat-face distance /
+  radius ratios), or a flat close to the centre, fold or flatten the wall's cells at the flats'
+  ends. `cylinder_racetrack`, `cylinder_D_shaped` and `cylinder_cut` then raise a `ValueError`
+  naming `inner_flat_face_distance`, `outer_flat_face_distance` and, in `cylinder_cut`,
+  `fillet_radius` with their values, and saying what helps: similar ratios, a smaller fillet, a
+  smaller `char_length`. The guard checks the hexahedra (worst scaled Jacobian at least 0.1),
+  whichever `cell_type` is asked for; tetrahedra split from accepted hexahedra can still be poor
+  where the cells are thin. In `cylinder_cut` each fillet must also be smaller than its
+  flat-face distance.
 
 ## Markers
 
