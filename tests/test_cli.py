@@ -150,6 +150,7 @@ def test_script_higher_order(script, order, tmp_path: Path):
         cli.cylinder_racetrack,
         cli.cylinder_D_shaped,
         cli.cylinder_cut,
+        cli.lv_ellipsoid,
     ],
     ids=[
         "slab",
@@ -158,6 +159,7 @@ def test_script_higher_order(script, order, tmp_path: Path):
         "cylinder_racetrack",
         "cylinder_D_shaped",
         "cylinder_cut",
+        "lv_ellipsoid",
     ],
 )
 def test_cli_cell_type_option(script, tmp_path: Path):
@@ -166,7 +168,7 @@ def test_cli_cell_type_option(script, tmp_path: Path):
     assert res.exit_code == 0, res.output
     # $Elements lines: id type ntags tags... nodes. Types 15 point, 1 line, 3 quad, 5 hex.
     lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]
-    cell_types = {int(line.split()[1]) for line in lines}
+    cell_types = {int(line.split()[1]) for line in lines} - {15, 1}  # the LV's points, rings
     assert cell_types == {3, 5}  # quadrilateral boundary facets and hexahedra, no tetrahedra
 
 

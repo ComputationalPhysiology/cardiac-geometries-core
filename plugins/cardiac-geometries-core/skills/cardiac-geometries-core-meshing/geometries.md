@@ -39,6 +39,18 @@ x axis. A point at angle `mu` lies at x = `r_long` cos(`mu`), at a distance
   ([gotchas.md](gotchas.md)). For a flat base at x = b use `mu_base = -acos(b / r_long)` for each
   surface, or `lv_ellipsoid_flat_base`.
 - With the Python defaults the LV spans x from -0.097 to 0.0265 and has an outer radius 0.035.
+- An apex angle off the axis (`sin(mu_apex)` not 0, for example `mu_apex_endo=-2.8`) leaves the
+  wall open at the apex; that surface is marked `APEX` (2, 9). Before 2.0 such an LV shifted the
+  surface markers (`EPI` held the open apex, `BASE` the epicardium, `ENDO` the base) and its
+  surfaces were not the ellipsoids above.
+- The LVs are unstructured gmsh tetrahedra by default. `mesher="numpy"` (2.0 and later, no gmsh
+  needed; `geo lv-ellipsoid --mesher numpy`) makes a structured mesh: a wall of cells about
+  `psize_ref` (or `psize / ndiv`) in size from the base to an O-grid cap on the apex, split into
+  tetrahedra or kept as hexahedra with `cell_type="hexahedron"` (which picks numpy by itself).
+  Its surface nodes lie on the ellipsoids exactly (`order=2` too), every marked facet points out
+  of the volume, and its `ENDORING` and `EPIRING` are the base's edges. It needs both apexes on
+  the axis or both off it (a `NotImplementedError` otherwise), and an open apex at least 0.05 of
+  the base's radius (a `ValueError` otherwise); `mesher="gmsh"` meshes both.
 
 `lv_ellipsoid_flat_base` takes the same radii and `quota_base`, the x of the base plane (default
 -5), and puts the apex at +x: with its defaults the endocardial apex is at x = 17, the epicardial at
@@ -146,6 +158,7 @@ between functions and between variants.
 | `lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `prolate_lv_ellipsoid` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `prolate_lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `lv_ellipsoid` with the apex off the axis (`mu_apex_endo=-2.8`, `mu_apex_epi=-2.9`) | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7, `APEX` 9; `MYOCARDIUM` 8 |
 | `create_benchmark_geometry_land15` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `lv_ellipsoid_2D` | `ENDOPT` 1, `EPIPT` 2, `ENDORING` 8, `EPIRING` 9; `APEX` 3, `ENDO` 5, `EPI` 6, `BASE` 7; `MYOCARDIUM` 4 (a surface) |
 | `biv_ellipsoid` | `EPI` 1, `BASE` 2, `LV` 3, `RV` 4; `Myocardium` 1 |
@@ -172,8 +185,9 @@ between functions and between variants.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
-- `ENDOPT` and `EPIPT` are the LV's apex points. `ENDORING` and `EPIRING` are **not** the base's
-  edges: they hold meridian curves from apex to base ([gotchas.md](gotchas.md)).
+- `ENDOPT` and `EPIPT` are the LV's apex points (with an open apex, its rim's points at y = 0).
+  With `mesher="gmsh"` `ENDORING` and `EPIRING` are **not** the base's edges: they hold meridian
+  curves from apex to base ([gotchas.md](gotchas.md)); with `mesher="numpy"` they are.
 <!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both meshers (test_cylinder_profiles.py checks the gmsh files' groups against them) -->
 
 ## Defaults that differ between Python and `geo`

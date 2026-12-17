@@ -114,12 +114,13 @@ is far below the others (around 0.1 or less), try a slightly different `char_len
 
 **What happens:** a boundary condition on `ENDORING` or `EPIRING` acts along the whole length of the
 ventricle, from apex to base, not on the base's edge.
-**Why:** in `lv_ellipsoid` and `lv_ellipsoid_flat_base` (and the functions built on them) these
-markers hold the endocardial and epicardial meridian curves along the four seams of the revolution,
+**Why:** in `lv_ellipsoid` and `lv_ellipsoid_flat_base` (and the functions built on them) meshed
+with gmsh (the default) these markers hold the endocardial and epicardial meridian curves along the four seams of the revolution,
 plus one radial line on the base, not the circles where the base meets the endocardium and the
 epicardium.
-**Do instead:** take the base rings from the mesh: the nodes of `BASE` at the endocardial and
-epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`). The apex points `ENDOPT` and
+**Do instead:** pass `mesher="numpy"` (2.0 and later), whose `ENDORING` and `EPIRING` are the
+edges `BASE` shares with `ENDO` and `EPI`; or take the base rings from the gmsh mesh: the nodes of
+`BASE` at the endocardial and epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`). The apex points `ENDOPT` and
 `EPIPT` are correct.
 <!-- verified: per curve of the groups (gmsh 4.15.2, 7/10/17/20): EPIRING curve 4 spans x -5..20 with r 0..9.99 (the whole epicardial meridian), curves 9/26/43 x -5..17 r 0..7; ENDORING curve 2 is the radial base line (x -5, r 6.69..9.68), curves 7/24/41 span x -5..20; same in lv_ellipsoid; test_agent_skill.py::test_skill_behaviour_claims -->
 
@@ -131,8 +132,8 @@ surface triangle's nodes gets the sign wrong on some surfaces.
 points into the wall; in `lv_ellipsoid_flat_base`, the slabs and the BiV every one points out of the
 volume; in the gmsh cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
 the wall while the other surfaces, the inner floor and roof included, point out. The structured
-meshes (`mesher="numpy"`, the default for the slab and the cylinders) point every marked facet out
-of the volume, the cylinders' `INSIDE` markers included (into the cavity).
+meshes (`mesher="numpy"`, the default for the slab and the cylinders, an option for the LV) point
+every marked facet out of the volume, the cylinders' `INSIDE` markers included (into the cavity).
 **Do instead:** take the outward normal from the volume element the face belongs to (as dolfinx's
 `FacetNormal` does), or check and flip: the check in [meshes.md](meshes.md) counts, per marker, the
 triangles that point out of the volume.

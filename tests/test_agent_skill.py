@@ -456,6 +456,7 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "floor and roof": {"floor_thickness": 2.0, "roof_thickness": 2.0},
     "floor only": {"floor_thickness": 2.0},
     "no side margins": {"bx": 0.0, "by": 0.0},
+    "apex off the axis": {"mu_apex_endo": -2.8, "mu_apex_epi": -2.9},
 }
 
 
@@ -752,6 +753,12 @@ def test_skill_lv_and_biv_claims(tmp_path):
     assert _group_x_range(flat, "EPIRING") > 20, "EPIRING is now the base ring"
     assert _group_x_range(flat, "ENDORING") > 20, "ENDORING is now the base ring"
     assert _outward(angled, "ENDO")[0] == 0, "lv_ellipsoid's triangles now point out"
+    structured = cardiac_geometries_core.lv_ellipsoid_flat_base(tmp_path / "n.msh", mesher="numpy")
+    for name in ("ENDORING", "EPIRING"):
+        assert _group_x_range(structured, name) < 1e-9, f"numpy {name} is no longer the base ring"
+    for name in ("ENDO", "EPI", "BASE"):
+        out, total = _outward(structured, name)
+        assert out == total > 0, f"numpy LV's {name} no longer all points out"
     out, total = _outward(flat, "ENDO")
     assert out == total, "lv_ellipsoid_flat_base's triangles no longer all point out"
     assert (

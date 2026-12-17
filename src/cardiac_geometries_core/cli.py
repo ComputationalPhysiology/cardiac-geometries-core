@@ -29,7 +29,8 @@ mesher_option = click.option(
     type=click.Choice(["numpy", "gmsh"]),
     help=(
         "Which mesher to use: numpy (structured, no gmsh needed) or gmsh. "
-        "Default: numpy for the slab and the cylinders, gmsh for the LV."
+        "Default: numpy for the slab and the cylinders, gmsh for the LV (numpy with "
+        "--cell-type hexahedron)."
     ),
 )
 
@@ -144,9 +145,12 @@ def app():
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def lv_ellipsoid(
     outname: Path,
     r_short_endo: float = 7.0,
@@ -160,6 +164,8 @@ def lv_ellipsoid(
     mu_base_epi: float = -math.acos(5 / 20),
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .lv_ellipsoid import lv_ellipsoid
 
@@ -179,6 +185,8 @@ def lv_ellipsoid(
         psize_ref=psize_ref,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 

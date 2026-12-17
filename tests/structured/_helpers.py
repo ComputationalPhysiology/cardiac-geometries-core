@@ -50,8 +50,8 @@ def assert_facets_outward(mesh):
 
 
 def gmsh_group_measures(path):
-    """(dim, tag, name) -> total length/area/volume of the group, read back with gmsh
-    (linear simplices only; the corners are the first nodes of every element)."""
+    """(dim, tag, name) -> total length/area/volume of the group (points: their number), read
+    back with gmsh (linear simplices only; the corners are the first nodes of every element)."""
     import gmsh
 
     gmsh.initialize()
@@ -70,7 +70,11 @@ def gmsh_group_measures(path):
                             [gmsh.model.mesh.getNode(int(i))[0] for i in conn[: dim + 1]]
                         )
                         edges = pts[1:] - pts[0]
-                        if dim == 3:
+                        if dim == 0:
+                            measure += 1
+                        elif dim == 1:
+                            measure += np.linalg.norm(edges[0])
+                        elif dim == 3:
                             measure += abs(np.linalg.det(edges)) / 6
                         else:
                             measure += np.linalg.norm(np.cross(edges[0], edges[1])) / 2

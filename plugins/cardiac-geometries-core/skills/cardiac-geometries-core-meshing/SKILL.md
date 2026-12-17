@@ -65,7 +65,7 @@ Skip a topic when the answer is already clear, or when it would not change what 
    cost table in [meshes.md](meshes.md) when they are unsure.
 5. **The boundaries they need marked** (for boundary conditions or stimulus regions), and whether
    the names and tags in [geometries.md](geometries.md) suit their reader. Regions inside (a
-   stimulus cube) are not marked, and the LV has no base-ring markers ([gotchas.md](gotchas.md)).
+   stimulus cube) are not marked, and the gmsh LV has no base-ring markers ([gotchas.md](gotchas.md)).
    If they apply pressures or fluxes, ask how their solver gets the normal.
 6. **The element order**: linear, or quadratic with curved boundaries (`order=2`).
 7. **How they will run it**: a Python script (recommended: rerunnable and every argument explicit),
@@ -81,7 +81,9 @@ explicit yes. The axes that matter:
   `lv_ellipsoid_flat_base` (and `create_benchmark_geometry_land15`, its defaults: the Land et al.
   2015 mechanics benchmark) cuts at a plane and puts the apex at +x. The prolate versions take a
   focal length and confocal coordinates instead of radii. `lv_ellipsoid_2D` gives the half
-  cross-section for an axisymmetric model.
+  cross-section for an axisymmetric model. The 3D LVs are unstructured gmsh tetrahedra by
+  default, or structured with `mesher="numpy"` (no gmsh needed; `cell_type="hexahedron"` keeps
+  the hexahedra), whose surfaces are exact and whose `ENDORING`/`EPIRING` are the base rings.
 - **Which cylinder function.** `cylinder_cut` (racetrack or D-shaped, with fillets) and
   `cylinder_racetrack` / `cylinder_D_shaped` (sharp corners) write the same markers
   ([geometries.md](geometries.md)). All cylinders are structured O-grid meshes by default
@@ -179,6 +181,6 @@ about 8 times with each halving ([meshes.md](meshes.md)).
   +x for `lv_ellipsoid_flat_base`), z for the BiV and the cylinders.
 - Check that every boundary triangle is marked, and every marker present, before handing over a BiV
   or a slab in a bath; before 1.7, keep the BiV's `rv_offset_x` at its default or larger.
-- `ENDORING` and `EPIRING` are not the LV's base rings; surface triangles do not all point out of
-  the volume.
+- `ENDORING` and `EPIRING` are not the gmsh LV's base rings (they are with `mesher="numpy"`);
+  surface triangles do not all point out of the volume.
 - Name the gmsh version with the mesh; the same call can give another mesh with another gmsh.

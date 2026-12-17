@@ -7,6 +7,7 @@ from .cylinder import (
     cylinder_elliptical,
     cylinder_racetrack,
 )
+from .lv import lv_ellipsoid
 from .mesh import CellType, Mesh, PhysicalGroup
 from .msh import write_msh
 from .slab import slab
@@ -20,6 +21,7 @@ __all__ = [
     "cylinder_cut",
     "cylinder_elliptical",
     "cylinder_racetrack",
+    "lv_ellipsoid",
     "slab",
     "write_msh",
 ]

@@ -14,6 +14,8 @@ def prolate_lv_ellipsoid_flat_base(
     psize: float = 3.0,
     ndiv: float = 1.0,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ) -> Path:
     """Create an LV ellipsoid with flat base
     in prolate spheroidal coordinates
@@ -36,6 +38,10 @@ def prolate_lv_ellipsoid_flat_base(
         _description_, by default 1.0
     order : int, optional
         Order of the mesh elements, by default 1
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
     -------
@@ -56,6 +62,8 @@ def prolate_lv_ellipsoid_flat_base(
         ndiv=ndiv,
         psize=psize,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
@@ -70,6 +78,8 @@ def prolate_lv_ellipsoid(
     mu_apex_epi=-math.pi,
     mu_base_epi=-math.acos(5 / 20),
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ) -> Path:
     """Create an LV ellipsoid in prolate spheroidal coordinates
 
@@ -95,6 +105,10 @@ def prolate_lv_ellipsoid(
         _description_, by default -math.acos(5 / 20)
     order : int, optional
         Order of the mesh elements, by default 1
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
     -------
@@ -117,11 +131,22 @@ def prolate_lv_ellipsoid(
         mu_apex_epi=mu_apex_epi,
         psize_ref=psize_ref,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
-def create_benchmark_geometry_land15(mesh_name: str | Path = "", order: int = 1):
-    return lv_ellipsoid_flat_base(mesh_name=mesh_name, order=order)
+def create_benchmark_geometry_land15(
+    mesh_name: str | Path = "",
+    order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
+):
+    """The LV of the Land et al. 2015 cardiac mechanics benchmark: :func:`lv_ellipsoid_flat_base`
+    with its defaults. ``cell_type`` and ``mesher`` as in :func:`lv_ellipsoid`."""
+    return lv_ellipsoid_flat_base(
+        mesh_name=mesh_name, order=order, cell_type=cell_type, mesher=mesher
+    )
 
 
 def lv_ellipsoid_flat_base(
@@ -134,6 +159,8 @@ def lv_ellipsoid_flat_base(
     psize: float = 3.0,
     ndiv: float = 1.0,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ) -> Path:
     """Create an LV ellipsoids with a flat base
 
@@ -157,6 +184,10 @@ def lv_ellipsoid_flat_base(
         Number of divisions, by default 1.0
     order : int, optional
         Order of the mesh elements, by default 1
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "gmsh" (the default) or "numpy", as in :func:`lv_ellipsoid`
 
     Returns
     -------
@@ -179,10 +210,11 @@ def lv_ellipsoid_flat_base(
         mu_apex_endo=mu_apex_endo,
         mu_apex_epi=mu_apex_epi,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
-@utils.gmsh_session
 def lv_ellipsoid(
     mesh_name: str | Path = "",
     r_short_endo=0.025,
@@ -196,6 +228,8 @@ def lv_ellipsoid(
     mu_base_epi=-math.acos(5 / 20),
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ) -> Path:
     """Create general LV ellipsoid
 
@@ -223,14 +257,78 @@ def lv_ellipsoid(
         Angle for the epicardial apex, by default -math.acos(5 / 20)
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default True
+        (only used with mesher="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "gmsh" (unstructured tetrahedra; the default) or "numpy" (structured, no gmsh
+        needed). Hexahedra need "numpy". The numpy mesher needs both apexes on the axis
+        (sin(mu_apex) = 0) or both off it.
+
+    An apex off the axis leaves the wall open there: that surface is marked APEX (2, 9).
 
     Returns
     -------
     Path
         Path to the generated gmsh file
     """
+    # Hexahedra only come from numpy: cell_type="hexahedron" alone picks it.
+    default = "numpy" if cell_type == "hexahedron" else "gmsh"
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default=default, tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _lv_ellipsoid_gmsh(
+            mesh_name,
+            r_short_endo,
+            r_short_epi,
+            r_long_endo,
+            r_long_epi,
+            psize_ref,
+            mu_apex_endo,
+            mu_base_endo,
+            mu_apex_epi,
+            mu_base_epi,
+            verbose,
+            order,
+        )
+
+    from .structured import lv_ellipsoid as structured_lv_ellipsoid, write_msh
+
+    mesh = structured_lv_ellipsoid(
+        r_short_endo=r_short_endo,
+        r_short_epi=r_short_epi,
+        r_long_endo=r_long_endo,
+        r_long_epi=r_long_epi,
+        psize_ref=psize_ref,
+        mu_apex_endo=mu_apex_endo,
+        mu_base_endo=mu_base_endo,
+        mu_apex_epi=mu_apex_epi,
+        mu_base_epi=mu_base_epi,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _lv_ellipsoid_gmsh(
+    mesh_name: str | Path,
+    r_short_endo: float,
+    r_short_epi: float,
+    r_long_endo: float,
+    r_long_epi: float,
+    psize_ref: float,
+    mu_apex_endo: float,
+    mu_base_endo: float,
+    mu_apex_epi: float,
+    mu_base_epi: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
 
     path = utils.handle_mesh_name(mesh_name=mesh_name)
@@ -286,8 +384,20 @@ def lv_ellipsoid(
 
     apex = gmsh.model.geo.addLine(apex_endo, apex_epi)
     base = gmsh.model.geo.addLine(base_endo, base_epi)
-    endo = gmsh.model.geo.add_ellipse_arc(apex_endo, center, apex_endo, base_endo)
-    epi = gmsh.model.geo.add_ellipse_arc(apex_epi, center, apex_epi, base_epi)
+
+    def major_axis_point(apex_point, mu_apex, r_long):
+        # gmsh's ellipse arc takes its major axis through this point: the apex when it is on
+        # the axis (as before; no new point, so the mesh is unchanged), else a point on it.
+        if abs(math.sin(mu_apex)) < 1e-12:
+            return apex_point
+        return gmsh.model.geo.addPoint(r_long, 0.0, 0.0)
+
+    endo = gmsh.model.geo.add_ellipse_arc(
+        apex_endo, center, major_axis_point(apex_endo, mu_apex_endo, r_long_endo), base_endo
+    )
+    epi = gmsh.model.geo.add_ellipse_arc(
+        apex_epi, center, major_axis_point(apex_epi, mu_apex_epi, r_long_epi), base_epi
+    )
 
     ll1 = gmsh.model.geo.addCurveLoop([apex, epi, -base, -endo])
 
@@ -299,6 +409,8 @@ def lv_ellipsoid(
     sepilist = []
     sbaselist = []
     vlist = []
+
+    sapexlist = []
 
     out = [(2, s1)]
     for _ in range(4):
@@ -313,9 +425,15 @@ def lv_ellipsoid(
             math.pi / 2,
         )
 
-        sendolist.append(out[4][1])
-        sepilist.append(out[2][1])
-        sbaselist.append(out[3][1])
+        # out: the rotated surface, the volume, then a surface per curve of the loop
+        # [apex, epi, -base, -endo]. The apex line revolves into a surface only off the
+        # axis; on the axis gmsh leaves it out.
+        sides = out[2:]
+        if len(sides) == 4:
+            sapexlist.append(sides.pop(0)[1])
+        sepilist.append(sides[0][1])
+        sbaselist.append(sides[1][1])
+        sendolist.append(sides[2][1])
         vlist.append(out[1][1])
 
         gmsh.model.geo.synchronize()
@@ -347,6 +465,10 @@ def lv_ellipsoid(
 
     phys_myo = gmsh.model.addPhysicalGroup(3, vlist)
     gmsh.model.setPhysicalName(3, phys_myo, "MYOCARDIUM")
+
+    if sapexlist:  # the open apex (after the other groups, so their ids don't move)
+        phys_apex = gmsh.model.addPhysicalGroup(2, sapexlist, tag=9)
+        gmsh.model.setPhysicalName(2, phys_apex, "APEX")
 
     gmsh.model.geo.synchronize()
     gmsh.model.mesh.generate(3)
