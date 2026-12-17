@@ -26,8 +26,12 @@ def test_gmsh_path_without_gmsh_raises():
 
 def test_cli_help_without_gmsh():
     res = subprocess.run(
-        [sys.executable, "-c", BLOCK_GMSH + "import runpy, sys; sys.argv = ['geo', '--help']; "
-         "runpy.run_module('cardiac_geometries_core', run_name='__main__')"],
+        [
+            sys.executable,
+            "-c",
+            BLOCK_GMSH + "import runpy, sys; sys.argv = ['geo', '--help']; "
+            "runpy.run_module('cardiac_geometries_core', run_name='__main__')",
+        ],
         capture_output=True,
         text=True,
         timeout=120,
