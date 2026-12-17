@@ -108,10 +108,33 @@ def _line(a: Tuple[float, float], b: Tuple[float, float]) -> Segment:
     return Segment(kind="line", label="FLAT", point=point, length=float(np.linalg.norm(pb - pa)))
 
 
+def _joined(first: Segment, second: Segment) -> Segment:
+    """``first`` then ``second`` as one segment, at equal steps of arc length."""
+    length = first.length + second.length
+    split = first.length / length
+
+    def point(t: np.ndarray) -> np.ndarray:
+        t = np.asarray(t, dtype=np.float64)
+        a = first.point(np.clip(t / split, 0.0, 1.0))
+        b = second.point(np.clip((t - split) / (1.0 - split), 0.0, 1.0))
+        return np.where((t <= split)[..., None], a, b)
+
+    return Segment(kind=first.kind, label=first.label, point=point, length=length)
+
+
 #: A cut side's quarter ends this fraction of the way from the circle's junction angle to
 #: the y-axis. Larger values give the arcs beside the flat more room; smaller values give
 #: the O-grid's centre square corners nearer 45 degrees (measured best: 0.3).
 BREAKPOINT_FRACTION = 0.3
+
+
+def junction_angle(radius: float, flat_distance: float, fillet_radius: Optional[float]) -> float:
+    """The polar angle (radians) where the circle of ``radius`` meets the flat at
+    x = ``flat_distance`` (above the x-axis), or, with a fillet, the fillet's circle."""
+    if fillet_radius is None:
+        return math.atan2(math.sqrt(radius**2 - flat_distance**2), flat_distance)
+    xc = flat_distance - fillet_radius
+    return math.atan2(math.sqrt((radius - fillet_radius) ** 2 - xc**2), xc)
 
 
 #: The cut sides (+x, -x) of each mode.
@@ -123,7 +146,9 @@ def cut(radius: float, flat_distance: float, mode: str, fillet_radius: Optional[
     "d_shaped") or by x = +/- ``flat_distance`` ("racetrack"), with the corners rounded
     by fillets of ``fillet_radius`` (None: sharp corners).
 
-    Every flat and every fillet is a segment of its own, so each junction is a grid node.
+    Every flat is a segment of its own, so each flat/curved junction is a grid node; a
+    fillet joins its neighbouring arc into one curved segment (a segment of its own would
+    force a column of thin cells through the wall).
     A cut side is one quarter, from the angle -beta to beta (mirrored at -x), where beta is
     :data:`BREAKPOINT_FRACTION` of the way from the circle's junction to the y-axis; an uncut side's
     quarter spans -45 to 45 degrees. The arcs between are the top and bottom quarters.
@@ -140,7 +165,6 @@ def cut(radius: float, flat_distance: float, mode: str, fillet_radius: Optional[
         )
     if fillet_radius is None:
         y_end = math.sqrt(radius**2 - flat_distance**2)
-        theta = math.atan2(y_end, flat_distance)  # the circle's junction
     else:
         xc = flat_distance - fillet_radius
         if not (math.isfinite(fillet_radius) and fillet_radius > 0 and xc > 0):
@@ -154,7 +178,7 @@ def cut(radius: float, flat_distance: float, mode: str, fillet_radius: Optional[
                 f"fillet_radius={fillet_radius}, radius={radius}, flat_distance={flat_distance}"
             )
         y_end = math.sqrt((radius - fillet_radius) ** 2 - xc**2)  # the fillet's centre
-        theta = math.atan2(y_end, xc)
+    theta = junction_angle(radius, flat_distance, fillet_radius)
     beta = theta + BREAKPOINT_FRACTION * (0.5 * math.pi - theta)
 
     def side(cut_here: bool) -> List[Segment]:
@@ -162,15 +186,13 @@ def cut(radius: float, flat_distance: float, mode: str, fillet_radius: Optional[
         if not cut_here:
             return [_arc(0.0, 0.0, radius, -0.25 * math.pi, 0.25 * math.pi)]
         d = flat_distance
-        segments = [_arc(0.0, 0.0, radius, -beta, -theta)]
-        if fillet_radius is not None:
-            phi = theta  # the fillet runs from the circle's tangent point to the flat
-            segments.append(_arc(d - fillet_radius, -y_end, fillet_radius, -phi, 0.0))
-        segments.append(_line((d, -y_end), (d, y_end)))
-        if fillet_radius is not None:
-            segments.append(_arc(d - fillet_radius, y_end, fillet_radius, 0.0, theta))
-        segments.append(_arc(0.0, 0.0, radius, theta, beta))
-        return segments
+        lower = _arc(0.0, 0.0, radius, -beta, -theta)
+        upper = _arc(0.0, 0.0, radius, theta, beta)
+        if fillet_radius is not None:  # each fillet joins its arc: one curved segment
+            xc = d - fillet_radius
+            lower = _joined(lower, _arc(xc, -y_end, fillet_radius, -theta, 0.0))
+            upper = _joined(_arc(xc, y_end, fillet_radius, 0.0, theta), upper)
+        return [lower, _line((d, -y_end), (d, y_end)), upper]
 
     def rotated(segment: Segment) -> Segment:
         """The segment turned by 180 degrees."""

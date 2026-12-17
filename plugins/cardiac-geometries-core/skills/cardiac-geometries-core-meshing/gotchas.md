@@ -157,9 +157,12 @@ mesh without complaint (the default numpy mesher raises a `ValueError` for both)
 mesher a `fillet_radius` too large for the corner is reduced without a word.
 **Why:** the gmsh versions check only the flat-face distances against the radii (`ValueError`), and
 the fillet is capped at the gap.
+The numpy mesher also rejects valid shapes it can't mesh well: flats whose junction angles
+differ too much between the inner and the outer outline, a flat close to the centre, and in
+`cylinder_cut` a fillet not smaller than its flat-face distance ([geometries.md](geometries.md)).
 **Do instead:** check inner < outer yourself, and run the check in [meshes.md](meshes.md), which
-reports an empty mesh.
-<!-- verified: cylinder ri 20 ro 15 -> no elements (mesher="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; test_agent_skill.py::test_skill_behaviour_claims -->
+reports an empty mesh. For a shape the numpy mesher rejects, pass `mesher="gmsh"`.
+<!-- verified: cylinder ri 20 ro 15 -> no elements (mesher="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; numpy limits: structured.cylinder.LARGEST_INNER_JUNCTION / JUNCTION_MISMATCH, test_cylinder_profiles.py::test_profile_cylinder_rejects_mismatched_flats; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## Marker names and tags differ between shapes
 

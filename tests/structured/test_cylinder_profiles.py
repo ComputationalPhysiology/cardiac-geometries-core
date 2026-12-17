@@ -53,10 +53,9 @@ SHAPES = {
 
 # The plan's target is 0.3 for both. The hexahedra reach it (measured: 0.358 and up). The
 # tetrahedra measure as low as the cells' aspect ratio allows (a 1:1:2 box splits into
-# tetrahedra of 0.26): every flat, arc and fillet gets at least one cell, so short
-# segments give thin cells. Measured: 0.10 (D-shaped with a floor) to 0.38, and 0.021 for
-# cut-flat-0.98, whose fillets have a radius of 0.26 against cells of 2 (R4).
-TETRAHEDRON_SJ = {"cut-flat-0.98": 0.015}
+# tetrahedra of 0.26): every flat and curved part gets at least one cell, so short ones
+# give thin cells. Measured: 0.102 (D-shaped with a floor) to 0.38, so 0.1 (R4).
+TETRAHEDRON_SJ = 0.1
 
 
 def geometry(name, kwargs):
@@ -151,7 +150,7 @@ def test_profile_cylinder_numpy(shape, cell_type, order):
     mesh = getattr(structured, name)(cell_type=cell_type, order=order, **kwargs)
     assert mesh.cell_type == cell_type and mesh.order == order
     check_conforming(mesh)
-    minimum = 0.3 if cell_type == "hexahedron" else TETRAHEDRON_SJ.get(shape, 0.1)
+    minimum = 0.3 if cell_type == "hexahedron" else TETRAHEDRON_SJ
     assert scaled_jacobians(mesh).min() > minimum
 
     inner, outer, cuts, height, floor, roof = geometry(name, kwargs)
@@ -253,22 +252,69 @@ def test_profile_cylinder_coarse(shape, cell_type):
     assert scaled_jacobians(mesh).min() > 0
 
 
-@pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])
-@pytest.mark.parametrize("name", ["cylinder_racetrack", "cylinder_D_shaped", "cylinder_cut"])
-def test_profile_cylinder_narrow(name, cell_type):
-    """Flats at 0.05 times the radius: a narrow strip with tiny arcs. The wall's cells at
-    the flats' ends are sharp (the inner and outer ends nearly in line with the flat; hexahedra
-    measure 0.05), but valid."""
-    kwargs = _flats(name, 0.05)
-    if name == "cylinder_cut":
-        kwargs["fillet_radius"] = 0.2
-    mesh = getattr(structured, name)(cell_type=cell_type, **kwargs)
-    check_conforming(mesh)
-    assert scaled_jacobians(mesh).min() > 0
-    assert {"INSIDE_FLAT", "OUTSIDE_FLAT", "INSIDE_CURVED", "OUTSIDE_CURVED"} <= {
-        g.name for g in mesh.groups
-    }
-    assert_facets_outward(mesh)
+# Accepted flats near the numpy mesher's limits (structured.cylinder.JUNCTION_MISMATCH and
+# LARGEST_INNER_JUNCTION), from the random sweep in the Task 7 report: the junction angles'
+# difference near 0 and near 28 degrees, the inner one near 70.
+NEAR_LIMITS = [
+    ("cylinder_racetrack", {"inner_flat_face_distance": 5.22, "outer_flat_face_distance": 8.07}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 5.2, "outer_flat_face_distance": 15.58}),
+    ("cylinder_racetrack", {"inner_flat_face_distance": 4.45, "outer_flat_face_distance": 10.25}),
+    ("cylinder_D_shaped", {"inner_flat_face_distance": 4.06, "outer_flat_face_distance": 15.56}),
+    ("cylinder_D_shaped", {"inner_flat_face_distance": 3.55, "outer_flat_face_distance": 7.22}),
+    ("cylinder_D_shaped",
+     {"inner_flat_face_distance": 3.46, "outer_flat_face_distance": 14.0, **CLOSED}),
+    ("cylinder_D_shaped",
+     {"inner_flat_face_distance": 4.54, "outer_flat_face_distance": 16.31, **CLOSED}),
+    ("cylinder_cut", {"inner_flat_face_distance": 8.07, "outer_flat_face_distance": 17.66}),
+    ("cylinder_cut",
+     {"inner_flat_face_distance": 7.85, "outer_flat_face_distance": 14.24, **CLOSED}),
+    ("cylinder_cut",
+     {"inner_flat_face_distance": 7.33, "outer_flat_face_distance": 15.87, **CLOSED}),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("name, kwargs", NEAR_LIMITS)
+def test_profile_cylinder_near_limits(name, kwargs):
+    """Accepted shapes keep the quality floor the limits were chosen for."""
+    function = getattr(structured, name)
+    hexahedra = function(cell_type="hexahedron", **kwargs)
+    tetrahedra = function(cell_type="tetrahedron", **kwargs)
+    check_conforming(tetrahedra)
+    assert scaled_jacobians(hexahedra).min() >= 0.1
+    assert scaled_jacobians(tetrahedra).min() >= 0.05
+
+
+@pytest.mark.parametrize(
+    "name, inner, outer, extra",
+    [
+        ("cylinder_racetrack", 0.65, 18, {}),
+        ("cylinder_racetrack", 0.65, 19.6, {}),
+        ("cylinder_racetrack", 3.9, 19.6, {}),
+        ("cylinder_racetrack", 6, 19, {}),
+        ("cylinder_racetrack", 3.9, 18, {}),
+        ("cylinder_racetrack", 11.7, 12, {}),
+        ("cylinder_D_shaped", 0.65, 18, {}),
+        ("cylinder_D_shaped", 3.9, 19.6, {}),
+        ("cylinder_D_shaped", 3, 17, {}),
+        ("cylinder_cut", 3.9, 18, {"fillet_radius": 2}),
+        ("cylinder_cut", 11.7, 12, {}),
+    ],
+)
+def test_profile_cylinder_rejects_mismatched_flats(name, inner, outer, extra):
+    """Flats whose junctions the O-grid can't follow (they used to fold the wall's cells or
+    make them nearly flat) raise an error naming both flat distances, and point at gmsh."""
+    with pytest.raises(ValueError, match="inner_flat_face_distance") as error:
+        getattr(structured, name)(
+            inner_flat_face_distance=inner, outer_flat_face_distance=outer, **extra
+        )
+    assert "outer_flat_face_distance=" in str(error.value)
+    assert 'mesher="gmsh"' in str(error.value)
+
+
+def test_profile_cylinder_fillet_error_names_side_and_default():
+    with pytest.raises(ValueError, match="inner fillet") as error:
+        structured.cylinder_cut(inner_flat_face_distance=3.0)
+    assert "fillet_radius=None, which means the smaller gap 3" in str(error.value)
 
 
 @pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])
@@ -295,6 +341,9 @@ def test_profile_cylinder_thin_floor(cell_type):
         ("cylinder_cut", {"fillet_radius": 0.0}, "fillet_radius"),
         # The fillet would reach past the y-axis.
         ("cylinder_cut", {"inner_flat_face_distance": 3.0}, "fillet_radius"),
+        ("cylinder_cut", {"fillet_radius": 20.0, "inner_radius": 9.0,
+                          "inner_flat_face_distance": 8.5, "outer_flat_face_distance": 9.0},
+         "outer fillet"),
     ],
 )  # fmt: skip
 def test_profile_cylinder_bad_dimensions(name, kwargs, parameter):
@@ -323,9 +372,21 @@ def test_profiles_need_matching_segments():
 
     with pytest.raises(ValueError, match="segment"):
         cylinder_blocks(
-            profiles.racetrack(10.0, 8.0), profiles.cut(20.0, 17.0, "racetrack", 1.0),
-            40.0, 0.0, 0.0, 10.0,
-        )  # fmt: skip
+            profiles.d_shaped(10.0, 8.0), profiles.racetrack(20.0, 17.0), 40.0, 0.0, 0.0, 10.0
+        )
+
+
+def test_fillets_join_their_arcs():
+    """A fillet and its neighbouring arc make one curved segment, continuous, at equal
+    steps of arc length; a cut profile has the segments of the profile without fillets."""
+    plain, filleted = profiles.racetrack(13.0, 10.0), profiles.cut(13.0, 10.0, "racetrack", 2.0)
+    assert [s.label for s in filleted.segments] == [s.label for s in plain.segments]
+    assert filleted.quarters == plain.quarters
+    joined = filleted.segments[2]  # the fillet, then the arc, above the +x flat
+    points = joined.point(np.linspace(0.0, 1.0, 2001))
+    steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    assert steps.sum() == pytest.approx(joined.length, rel=1e-6)
+    assert steps.max() == pytest.approx(steps.min(), rel=1e-3)
 
 
 def test_profile_cylinders_write_numpy_by_default(tmp_path):

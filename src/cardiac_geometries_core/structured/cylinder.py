@@ -25,7 +25,16 @@ from .ogrid import (
     ring_depth,
     segment_counts,
 )
-from .profiles import CUT_MODES, Profile, circle, cut, d_shaped, ellipse, racetrack
+from .profiles import (
+    CUT_MODES,
+    Profile,
+    circle,
+    cut,
+    d_shaped,
+    ellipse,
+    junction_angle,
+    racetrack,
+)
 
 MARKERS = {
     "INSIDE": (2, 1),
@@ -127,7 +136,7 @@ def cylinder_blocks(
     check_corresponding(inner, outer)
     counts = segment_counts([inner, outer], size)
     cell = _cell_size(outer, counts, size)
-    n_wall = cells_along(annulus_depth(inner, outer), size)
+    n_wall = cells_along(annulus_depth(inner, outer), cell)
     n_disc = cells_along(ring_depth(inner), cell)
     layers = [
         (0.0, floor_thickness, "floor"),
@@ -257,6 +266,45 @@ def _check_cut_sides(
         )
 
 
+#: The flat sides the numpy mesher accepts, as junction angles (where a flat meets its
+#: circle or fillet, see :func:`~.profiles.junction_angle`), from a sweep of the flat
+#: distances of all three generators at their default sizes, open and closed: accepted
+#: shapes give a smallest scaled Jacobian of at least 0.1 (hexahedra) and 0.05
+#: (tetrahedra). Beyond them the wall's cells at the flats' ends get sharp or fold.
+LARGEST_INNER_JUNCTION = math.radians(70.0)
+JUNCTION_MISMATCH = (0.0, math.radians(28.0))
+
+
+def _check_junctions(
+    inner_flat_face_distance: float,
+    outer_flat_face_distance: float,
+    inner_angle: float,
+    outer_angle: float,
+) -> None:
+    """Reject flats the O-grid can't mesh well (see :data:`JUNCTION_MISMATCH`)."""
+    values = (
+        f"inner_flat_face_distance={inner_flat_face_distance}, "
+        f"outer_flat_face_distance={outer_flat_face_distance}"
+    )
+    gmsh = 'mesher="gmsh" can mesh this shape'
+    if inner_angle > LARGEST_INNER_JUNCTION:
+        raise ValueError(
+            f"inner_flat_face_distance is too small for the numpy mesher ({values}): the "
+            f"inner flat meets its circle at {math.degrees(inner_angle):.1f} degrees, more "
+            f"than {math.degrees(LARGEST_INNER_JUNCTION):g}; {gmsh}"
+        )
+    low, high = JUNCTION_MISMATCH
+    mismatch = inner_angle - outer_angle
+    if not low <= mismatch <= high:
+        raise ValueError(
+            "inner_flat_face_distance and outer_flat_face_distance don't match for the numpy "
+            f"mesher ({values}): the flats meet their circles at "
+            f"{math.degrees(inner_angle):.1f} (inner) and {math.degrees(outer_angle):.1f} "
+            f"(outer) degrees, a difference of {math.degrees(mismatch):.1f}; it must be "
+            f"{math.degrees(low):g} to {math.degrees(high):g}; {gmsh}"
+        )
+
+
 def _cut_cylinder(
     inner: Profile,
     outer: Profile,
@@ -290,6 +338,12 @@ def cylinder_racetrack(
     _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
     _check_positive(char_length=char_length)
     _check_heights(height, 0.0, 0.0)
+    _check_junctions(
+        inner_flat_face_distance,
+        outer_flat_face_distance,
+        junction_angle(inner_radius, inner_flat_face_distance, None),
+        junction_angle(outer_radius, outer_flat_face_distance, None),
+    )
     return _cut_cylinder(
         racetrack(inner_radius, inner_flat_face_distance),
         racetrack(outer_radius, outer_flat_face_distance),
@@ -319,6 +373,12 @@ def cylinder_D_shaped(
     _check_cut_sides(inner_radius, outer_radius, inner_flat_face_distance, outer_flat_face_distance)
     _check_positive(char_length=char_length)
     _check_heights(height, floor_thickness, roof_thickness)
+    _check_junctions(
+        inner_flat_face_distance,
+        outer_flat_face_distance,
+        junction_angle(inner_radius, inner_flat_face_distance, None),
+        junction_angle(outer_radius, outer_flat_face_distance, None),
+    )
     return _cut_cylinder(
         d_shaped(inner_radius, inner_flat_face_distance),
         d_shaped(outer_radius, outer_flat_face_distance),
@@ -357,14 +417,38 @@ def cylinder_cut(
     _check_positive(char_length=char_length)
     _check_heights(height, floor_thickness, roof_thickness)
     gaps = (inner_radius - inner_flat_face_distance, outer_radius - outer_flat_face_distance)
+    given = fillet_radius
     if fillet_radius is None:
         fillet_radius = min(gaps)
     if not (math.isfinite(fillet_radius) and fillet_radius > 0):
         raise ValueError(f"fillet_radius must be positive, got fillet_radius={fillet_radius}")
     inner_fillet, outer_fillet = (min(fillet_radius, 0.99 * gap) for gap in gaps)
+    for side, fillet, flat in (
+        ("inner", inner_fillet, inner_flat_face_distance),
+        ("outer", outer_fillet, outer_flat_face_distance),
+    ):
+        if not fillet < flat:
+            source = (
+                f"fillet_radius={given}"
+                if given is not None
+                else f"fillet_radius=None, which means the smaller gap {fillet_radius:g}"
+            )
+            raise ValueError(
+                f"The {side} fillet ({fillet:g}) must be less than {side}_flat_face_distance "
+                f"({flat:g}) for the numpy mesher, or it reaches past the y-axis ({source}); "
+                'pass a smaller fillet_radius, or use mesher="gmsh"'
+            )
+    inner = cut(inner_radius, inner_flat_face_distance, mode, inner_fillet)
+    outer = cut(outer_radius, outer_flat_face_distance, mode, outer_fillet)
+    _check_junctions(
+        inner_flat_face_distance,
+        outer_flat_face_distance,
+        junction_angle(inner_radius, inner_flat_face_distance, inner_fillet),
+        junction_angle(outer_radius, outer_flat_face_distance, outer_fillet),
+    )
     return _cut_cylinder(
-        cut(inner_radius, inner_flat_face_distance, mode, inner_fillet),
-        cut(outer_radius, outer_flat_face_distance, mode, outer_fillet),
+        inner,
+        outer,
         height,
         floor_thickness,
         roof_thickness,

@@ -118,9 +118,16 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   z, with cells of about `char_length`, split into tetrahedra or kept as hexahedra with
   `cell_type="hexahedron"` (`geo cylinder --cell-type hexahedron`). `mesher="gmsh"`
   (`--mesher gmsh`) makes unstructured gmsh tetrahedra, also of orders above 2. Both write the
-  same markers. In the numpy mesh every flat side, arc and fillet gets at least one cell along
-  it, so a short one (a small fillet, a flat-face distance close to the radius) makes thin cells
-  through the whole wall and height: valid, but the tetrahedra split from them are poor.
+  same markers. In the numpy mesh each flat and each curved part (a fillet joins its arc) gets
+  at least one cell along it, so a short flat (a flat-face distance close to the radius) makes
+  thin cells through the whole wall and height.
+- Limits of the numpy mesher only (2.0; `mesher="gmsh"` meshes these shapes). It raises a
+  `ValueError` naming `inner_flat_face_distance` and `outer_flat_face_distance` when the inner
+  flat meets its circle (or fillet) more than 70° from the x-axis (a flat closer to the centre
+  than about 0.34 times the radius), or when that angle is not 0° to 28° larger than the outer
+  flat's: the walls' cells at the flats' ends would fold or flatten. In `cylinder_cut` each
+  fillet must also be smaller than its flat-face distance. Within the limits the worst scaled
+  Jacobian, at the default sizes, is at least 0.1 for hexahedra and 0.05 for tetrahedra.
 
 ## Markers
 

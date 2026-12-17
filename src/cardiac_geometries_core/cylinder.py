@@ -647,18 +647,21 @@ def _mark_profile_cylinder(
 
     ``inner`` and ``outer`` are (radius, flat distance, fillet radius or None) of the two
     profiles, ``cuts`` whether the +x and the -x side are cut. Each wall is identified by a
-    point on its underlying surface: the plane x = +/- the flat distance (FLAT), or the
-    circle or a fillet's circle (CURVED). The fillets follow `_add_quadrant_wire`.
+    point on its underlying surface: a plane at x = +/- the flat distance (FLAT), or a
+    curved surface on the circle or a fillet's circle (CURVED). The fillets follow
+    `_add_quadrant_wire`.
     """
     gmsh = utils.require_gmsh()
     tol = 1e-5 * outer[0]
     tol_z = 1e-3 * height
 
-    def side_of(x: float, y: float) -> str | None:
-        for prefix, (radius, flat, fillet) in (("INSIDE", inner), ("OUTSIDE", outer)):
-            for sx, cut in zip((1, -1), cuts):
-                if cut and abs(sx * x - flat) < tol:
-                    return f"{prefix}_FLAT"
+    def side_of(x: float, y: float, plane: bool) -> str | None:
+        if plane:
+            for prefix, (radius, flat, fillet) in (("INSIDE", inner), ("OUTSIDE", outer)):
+                for sx, cut in zip((1, -1), cuts):
+                    if cut and abs(sx * x - flat) < tol:
+                        return f"{prefix}_FLAT"
+            return None
         for prefix, (radius, flat, fillet) in (("INSIDE", inner), ("OUTSIDE", outer)):
             if abs(math.hypot(x, y) - radius) < tol:
                 return f"{prefix}_CURVED"
@@ -690,7 +693,7 @@ def _mark_profile_cylinder(
             low, high = gmsh.model.getParametrizationBounds(dim, tag)
             middle = [0.5 * (a + b) for a, b in zip(low, high)]
             x, y, _ = gmsh.model.getValue(dim, tag, middle)
-            found = side_of(x, y)
+            found = side_of(x, y, gmsh.model.getType(dim, tag) == "Plane")
             if found is None:
                 raise RuntimeError(f"Surface {tag} at ({x}, {y}) is on neither profile")
             name = found

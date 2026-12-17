@@ -30,8 +30,8 @@ about 1% on another platform (Linux x86_64 gave 2,838 tets for the first row).
 | | `char_length` 2.5 | 6,588 tets | 0.2 s |
 | `cylinder_cut`, D-shaped, radii 20 / 28, height 60, floor 8 | `char_length` 3 | 15,910 tets | 0.6 s |
 
-The `slab`, `cylinder` and `cylinder_cut` rows are for `mesher="gmsh"`. The default numpy `cylinder` has 1,080
-tetrahedra (split from 180 hexahedra) at `char_length` 5, and 8,160 (from 1,360) at 2.5. The
+The `slab`, `cylinder` and `cylinder_cut` rows are for `mesher="gmsh"`. The default numpy `cylinder` has 2,160
+tetrahedra (split from 360 hexahedra) at `char_length` 5, and 12,240 (from 2,040) at 2.5. The
 default numpy slab has 6 tetrahedra per grid cell, `6 * ceil(20 / dx) * ceil(7 / dx) * ceil(3 / dx)` in total.
 
 Halving the size gives about 6–7 times the elements and 8 times the time, so `slab` at `dx` 0.1 mm
@@ -65,7 +65,7 @@ and 0.31 with small changes of its arguments ([gotchas.md](gotchas.md)). Two set
 - a slab thinner than `dx`: `slab(lz=0.1, dx=0.25)` gave 0.08. Keep `dx` at most the thinnest
   dimension, or the mesh has elements flattened across it.
 - small fillets in `cylinder_cut`: `fillet_radius=1.0` with `char_length` 5 gave 0.13
-  (`mesher="gmsh"`; the numpy mesh gives the fillet a column of thin cells instead).
+  (`mesher="gmsh"`; the numpy mesh joins each fillet to its arc: 0.3 in tetrahedra).
 <!-- verified: sizes.py and the thin-slab / fillet runs (gmsh 4.15.2): defaults 0.19-0.48; slab lz 0.1 dx 0.25 -> 0.08; cylinder_cut fillet 1.0 char_length 5 -> 0.13 -->
 
 ## Checking a mesh
