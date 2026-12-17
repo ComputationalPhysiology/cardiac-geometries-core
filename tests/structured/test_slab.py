@@ -110,3 +110,9 @@ def test_resolve_mesher():
         resolve_mesher("hexahedron", "gmsh", "gmsh", 3)
     with pytest.raises(ValueError, match="numpy"):
         resolve_mesher("quadrilateral", "gmsh", "numpy", 2)
+
+
+@pytest.mark.parametrize("cell_type", ["triangle", "quadrilateral"])
+def test_slab_rejects_2d_cell_types(cell_type):
+    with pytest.raises(ValueError, match="3D"):
+        structured.slab(cell_type=cell_type)

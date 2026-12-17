@@ -21,7 +21,7 @@ import numpy as np
 from .. import utils
 from .blocks import Block, cells_along
 from .build import build_mesh
-from .lv import Surface, _blend, _check
+from .lv import Surface, _blend, _check, apex_peaks, base_thickness
 from .mesh import Mesh
 
 MARKERS = {
@@ -40,12 +40,7 @@ RIDGES = {"ENDORING": ("ENDO", "BASE"), "EPIRING": ("EPI", "BASE")}
 
 def lv2d_block(endo: Surface, epi: Surface, size: float) -> Tuple[Block, Dict[str, tuple]]:
     """The block of the section and the apex peaks."""
-    zero = np.zeros(1)
-    thickness = float(
-        np.linalg.norm(
-            epi.point(np.array(epi.mu_base), zero) - endo.point(np.array(endo.mu_base), zero)
-        )
-    )
+    thickness = base_thickness(endo, epi)
     n_mu = cells_along(endo.meridian(0.0), size)
     n_d = cells_along(thickness, min(size, endo.meridian(0.0, 1.0 / n_mu)))
 
@@ -53,11 +48,7 @@ def lv2d_block(endo: Surface, epi: Surface, size: float) -> Tuple[Block, Dict[st
         return _blend(endo, epi, v, np.zeros_like(u), u)
 
     block = Block(section, (n_d, n_mu), {"u0": "ENDO", "u1": "EPI", "v0": "APEX", "v1": "BASE"})
-    peaks = {}
-    for name, s in (("ENDOPT", endo), ("EPIPT", epi)):
-        x, y, z = (float(c) for c in s.point(np.array(s.mu_apex), zero)[0])
-        peaks[name] = (x, y, z)
-    return block, peaks
+    return block, apex_peaks(endo, epi)
 
 
 def lv_ellipsoid_2D(

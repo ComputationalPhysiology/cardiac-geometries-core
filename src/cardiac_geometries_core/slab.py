@@ -134,7 +134,6 @@ def _slab_gmsh(
     return path
 
 
-@utils.gmsh_session
 def slab_in_bath(
     mesh_name: str | Path = "",
     lx: float = 1.0,
@@ -180,10 +179,37 @@ def slab_in_bath(
     Path
         Path to the mesh file
     """
-    # stacklevel 3: this function runs inside utils.gmsh_session's wrapper.
     warnings.warn(
-        "slab_in_bath is deprecated and will be removed", DeprecationWarning, stacklevel=3
+        "slab_in_bath is deprecated and will be removed", DeprecationWarning, stacklevel=2
     )
+    return _slab_in_bath(
+        mesh_name=mesh_name,
+        lx=lx,
+        ly=ly,
+        lz=lz,
+        bx=bx,
+        by=by,
+        bz=bz,
+        dx=dx,
+        verbose=verbose,
+        order=order,
+    )
+
+
+@utils.gmsh_session
+def _slab_in_bath(
+    mesh_name: str | Path = "",
+    lx: float = 1.0,
+    ly: float = 0.01,
+    lz: float = 0.5,
+    bx: float = 0.0,
+    by: float = 0.0,
+    bz: float = 0.1,
+    dx: float = 0.001,
+    verbose: bool = False,
+    order: int = 1,
+):
+    """The gmsh part of :func:`slab_in_bath`."""
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:

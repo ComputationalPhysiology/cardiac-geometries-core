@@ -451,3 +451,9 @@ def test_profile_cylinders_write_numpy_by_default(tmp_path):
         assert {int(line.split()[1]) for line in lines} == {3, 5}
         with pytest.raises(ValueError, match="numpy"):
             getattr(cgc, name)(mesh_name=tmp_path / "x.msh", cell_type="hexahedron", mesher="gmsh")
+
+
+@pytest.mark.parametrize("cell_type", ["triangle", "quadrilateral", "prism"])
+def test_profile_cylinders_reject_other_cell_types(cell_type):
+    with pytest.raises(ValueError, match="cell_type"):
+        structured.cylinder_racetrack(cell_type=cell_type)

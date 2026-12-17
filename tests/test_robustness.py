@@ -56,6 +56,7 @@ def _read(path):
 NETGEN_WARNS = sorted(set(COARSE) - {"biv_ellipsoid"})
 
 
+@pytest.mark.filterwarnings("ignore:slab_in_bath is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("name", NETGEN_WARNS)
 def test_without_netgen_warns_and_meshes(name, tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "has_netgen", lambda: False)

@@ -2,6 +2,7 @@ import functools
 import math
 import typing
 import logging
+import warnings
 from importlib.metadata import metadata
 from pathlib import Path
 
@@ -20,7 +21,10 @@ cell_type_option = click.option(
     "--cell-type",
     default="tetrahedron",
     type=click.Choice(["tetrahedron", "hexahedron"]),
-    help="Cell type of the mesh. Hexahedra need the numpy mesher.",
+    help=(
+        "Cell type of the mesh. Hexahedra need the numpy mesher. For the 2D command "
+        "(lv-ellipsoid-2d), tetrahedron gives triangles and hexahedron gives quadrilaterals."
+    ),
     show_default=True,
 )
 mesher_option = click.option(
@@ -37,7 +41,8 @@ mesher_option = click.option(
 
 def clean_errors(func):
     """Show a ValueError from the generator (a bad cell type, mesher or order) as a usage
-    error, not a traceback. Apply it directly above the command's `def`, below the options."""
+    error, and a missing gmsh (ImportError) as an error, not a traceback. Apply it directly above
+    the command's `def`, below the options."""
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
@@ -45,6 +50,8 @@ def clean_errors(func):
             return func(*args, **kwargs)
         except ValueError as e:
             raise click.UsageError(str(e)) from e
+        except ImportError as e:  # gmsh is not installed: the message says how to install it
+            raise click.ClickException(str(e)) from e
 
     return wrapper
 
@@ -643,18 +650,20 @@ def slab_in_bath(
     # Python hides DeprecationWarning raised outside __main__, so say it on the console too.
     click.echo("slab_in_bath is deprecated and will be removed", err=True)
 
-    slab_in_bath(
-        mesh_name=outname,
-        lx=lx,
-        ly=ly,
-        lz=lz,
-        bx=bx,
-        by=by,
-        bz=bz,
-        dx=dx,
-        verbose=verbose,
-        order=order,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # said above
+        slab_in_bath(
+            mesh_name=outname,
+            lx=lx,
+            ly=ly,
+            lz=lz,
+            bx=bx,
+            by=by,
+            bz=bz,
+            dx=dx,
+            verbose=verbose,
+            order=order,
+        )
 
 
 @click.command(help="Create a cylinder geometry")

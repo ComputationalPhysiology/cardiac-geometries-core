@@ -9,7 +9,7 @@ from pathlib import Path
 
 T = typing.TypeVar("T")
 
-_GMSH_MISSING = "This needs gmsh. Install it with: pip install cardiac-geometries-core[gmsh]"
+_GMSH_MISSING = 'This needs gmsh. Install it with: pip install "cardiac-geometries-core[gmsh]"'
 
 
 def require_gmsh() -> types.ModuleType:

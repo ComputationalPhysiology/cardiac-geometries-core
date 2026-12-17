@@ -24,6 +24,11 @@ def build_mesh(
     """
     if cell_type not in TDIM:
         raise ValueError(f"Unknown cell type {cell_type!r}")
+    if TDIM[cell_type] != len(blocks[0].n):
+        raise ValueError(
+            f"Cell type {cell_type!r} is {TDIM[cell_type]}D but the shape is "
+            f"{len(blocks[0].n)}D: use {'a 3D' if len(blocks[0].n) == 3 else 'a 2D'} cell type"
+        )
     mesh = assemble(blocks, order, markers, ridges=ridges, peaks=peaks)
     if cell_type in ("tetrahedron", "triangle"):
         mesh = to_simplices(mesh)

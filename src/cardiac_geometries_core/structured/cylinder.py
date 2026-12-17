@@ -308,6 +308,8 @@ def _guarded_cylinder(
             f'What tends to help: {hints}. mesher="gmsh" can mesh this shape.'
         )
 
+    if cell_type not in ("tetrahedron", "hexahedron"):
+        raise ValueError(f"cell_type must be 'tetrahedron' or 'hexahedron', got {cell_type!r}")
     solid = height - floor_thickness - roof_thickness <= 0
     inner_profile = None if inner is None or solid else inner()
     blocks = cylinder_blocks(

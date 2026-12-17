@@ -15,6 +15,7 @@ import json
 import re
 import textwrap
 import typing
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -215,7 +216,8 @@ def _section(filename: str, heading: str) -> str:
 
 def _quiet(func: Any, *args: Any, **kwargs: Any) -> Any:
     """Call a geometry function without the lines some of them print."""
-    with contextlib.redirect_stdout(io.StringIO()):
+    with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "slab_in_bath is deprecated", DeprecationWarning)
         return func(*args, **kwargs)
 
 
@@ -685,7 +687,7 @@ def test_skill_behaviour_claims(tmp_path):
     gmsh.finalize()
 
     out = io.StringIO()
-    with contextlib.redirect_stdout(out):
+    with contextlib.redirect_stdout(out), pytest.warns(DeprecationWarning, match="slab_in_bath"):
         cardiac_geometries_core.slab_in_bath(tmp_path / "d.msh", dx=0.05)
     lines = out.getvalue().count("\n")
     assert lines >= 10, "slab_in_bath no longer prints its surfaces"

@@ -40,7 +40,7 @@ way to run it, and builds and checks the mesh.
 See the section "Using cardiac-geometries-core with an AI agent" below.
 
 ## Hexahedral meshes and the mesher
-Every 3D generator takes a `cell_type` (`"tetrahedron"`, the default, or `"hexahedron"`; `"quadrilateral"` or `"triangle"` for `lv_ellipsoid_2D`) and a `mesher` (`"numpy"` or `"gmsh"`), with `--cell-type` and `--mesher` on the command line. For example, a structured hexahedral LV
+Every 3D generator except `biv_ellipsoid` and `slab_in_bath` takes a `cell_type` (`"tetrahedron"`, the default, or `"hexahedron"`; `"quadrilateral"` or `"triangle"` for `lv_ellipsoid_2D`) and a `mesher` (`"numpy"` or `"gmsh"`), with `--cell-type` and `--mesher` on the command line. For example, a structured hexahedral LV
 ```
 geo lv-ellipsoid lv-hex.msh --cell-type hexahedron
 ```
