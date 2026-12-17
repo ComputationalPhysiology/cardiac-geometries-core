@@ -704,9 +704,12 @@ def slab_in_bath(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def cylinder(
     outname: Path,
     ri: float = 10.0,
@@ -717,6 +720,8 @@ def cylinder(
     char_length: float = 5.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder
 
@@ -733,6 +738,8 @@ def cylinder(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 
@@ -1180,9 +1187,12 @@ def cylinder_cut(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy mesher supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@mesher_option
+@clean_errors
 def cylinder_elliptical(
     outname: Path,
     rix: float = 15.0,
@@ -1195,6 +1205,8 @@ def cylinder_elliptical(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_elliptical
 
@@ -1213,6 +1225,8 @@ def cylinder_elliptical(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesher=mesher,
     )
 
 

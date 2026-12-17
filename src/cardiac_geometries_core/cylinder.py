@@ -5,11 +5,15 @@ import logging
 
 
 from . import utils
+from .structured.cylinder import MARKERS as CYLINDER_MARKERS
 
 logger = logging.getLogger(__name__)
 
+# The fixed tags of the markers of `cylinder` and `cylinder_elliptical`, shared with the
+# numpy mesher.
+CYLINDER_TAGS = {name: tag for name, (_, tag) in CYLINDER_MARKERS.items()}
 
-@utils.gmsh_session
+
 def cylinder(
     mesh_name: str | Path = "",
     inner_radius: float = 10.0,
@@ -20,6 +24,8 @@ def cylinder(
     char_length: float = 5.0,
     verbose: bool = True,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
     """Create a thick cylindrical shell (hollow cylinder) mesh using GMSH,
     with optional flat caps on the top and bottom.
@@ -42,9 +48,67 @@ def cylinder(
         Characteristic length of the mesh, default is 10.0
     verbose : bool
         If True, GMSH will print messages to the console, default is True
+        (only used with mesher="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
+
+    The surfaces are marked INSIDE (1), OUTSIDE (2), TOP (3), BOTTOM (4), and the cavity's
+    roof and floor INSIDE_TOP (6) and INSIDE_BOTTOM (7); the volume is VOLUME (5).
+    A solid cylinder (inner_radius 0, or no cavity height) has no INSIDE markers.
+
+    Returns
+    -------
+    Path
+        Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _cylinder_gmsh(
+            mesh_name,
+            inner_radius,
+            outer_radius,
+            height,
+            floor_thickness,
+            roof_thickness,
+            char_length,
+            verbose,
+            order,
+        )
+
+    from .structured import cylinder as structured_cylinder, write_msh
+
+    mesh = structured_cylinder(
+        inner_radius=inner_radius,
+        outer_radius=outer_radius,
+        height=height,
+        floor_thickness=floor_thickness,
+        roof_thickness=roof_thickness,
+        char_length=char_length,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _cylinder_gmsh(
+    mesh_name: str | Path,
+    inner_radius: float,
+    outer_radius: float,
+    height: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    char_length: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
 
@@ -95,7 +159,14 @@ def cylinder(
     surfaces = gmsh.model.occ.getEntities(dim=2)
 
     # Keeping the original names expected by standard FEniCS workflows
-    groups: dict[str, list[int]] = {"INSIDE": [], "OUTSIDE": [], "TOP": [], "BOTTOM": []}
+    groups: dict[str, list[int]] = {
+        "INSIDE": [],
+        "OUTSIDE": [],
+        "TOP": [],
+        "BOTTOM": [],
+        "INSIDE_TOP": [],
+        "INSIDE_BOTTOM": [],
+    }
 
     tol_z = height * 1e-3
     threshold_radius = (inner_radius + outer_radius) / 2.0
@@ -113,10 +184,14 @@ def cylinder(
             elif abs(z_center - 0.0) < tol_z:
                 groups["BOTTOM"].append(tag)
                 logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> BOTTOM")
+            elif z_center > (floor_thickness + height - roof_thickness) / 2.0:
+                # The cavity's roof
+                groups["INSIDE_TOP"].append(tag)
+                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> INSIDE_TOP")
             else:
-                # Any other flat cap belongs to the inner cavity bounds (floor/ceiling)
-                groups["INSIDE"].append(tag)
-                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> INSIDE (Inner Cap)")
+                # The cavity's floor
+                groups["INSIDE_BOTTOM"].append(tag)
+                logger.info(f"Surface {tag} (Z={z_center:.2f}) mapped -> INSIDE_BOTTOM")
         else:
             # Curved vertical walls
             max_extent_x = max(abs(bb[0]), abs(bb[3]))
@@ -135,13 +210,14 @@ def cylinder(
                 )
 
     # Assign mapped groups to standard fixed Tags
-    fixed_tags = {"INSIDE": 1, "OUTSIDE": 2, "TOP": 3, "BOTTOM": 4}
     for name, tags in groups.items():
         if tags:
-            gmsh.model.addPhysicalGroup(2, tags, tag=fixed_tags[name], name=name)
+            gmsh.model.addPhysicalGroup(2, tags, tag=CYLINDER_TAGS[name], name=name)
 
     # Finalize Volume
-    gmsh.model.addPhysicalGroup(dim=3, tags=[t[1] for t in shell], tag=5, name="VOLUME")
+    gmsh.model.addPhysicalGroup(
+        dim=3, tags=[t[1] for t in shell], tag=CYLINDER_TAGS["VOLUME"], name="VOLUME"
+    )
 
     # Meshing configuration
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)
@@ -930,7 +1006,6 @@ def cylinder_cut(
     return path
 
 
-@utils.gmsh_session
 def cylinder_elliptical(
     mesh_name: str | Path = "",
     inner_radius_x: float = 10.0,
@@ -943,6 +1018,8 @@ def cylinder_elliptical(
     char_length: float = 10.0,
     verbose: bool = True,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesher: str | None = None,
 ):
     """
     Create a thick cylindrical shell which can be circular or elliptical.
@@ -967,9 +1044,72 @@ def cylinder_elliptical(
         Characteristic length of the mesh, default is 10.0.
     verbose : bool
         If True, GMSH will print messages to the console, default is True.
+        (only used with mesher="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy mesher supports 1 and 2;
+        mesher="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesher : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
+
+    The markers are those of `cylinder`: INSIDE (1), OUTSIDE (2), TOP (3), BOTTOM (4),
+    VOLUME (5), INSIDE_TOP (6) and INSIDE_BOTTOM (7).
+
+    Returns
+    -------
+    Path
+        Path to the mesh file
     """
+    cell_type, mesher = utils.resolve_mesher(
+        cell_type, mesher, default="numpy", tdim=3, order=order
+    )
+    if mesher == "gmsh":
+        return _cylinder_elliptical_gmsh(
+            mesh_name,
+            inner_radius_x,
+            outer_radius_x,
+            inner_radius_y,
+            outer_radius_y,
+            height,
+            floor_thickness,
+            roof_thickness,
+            char_length,
+            verbose,
+            order,
+        )
+
+    from .structured import cylinder_elliptical as structured_cylinder_elliptical, write_msh
+
+    mesh = structured_cylinder_elliptical(
+        inner_radius_x=inner_radius_x,
+        outer_radius_x=outer_radius_x,
+        inner_radius_y=inner_radius_y,
+        outer_radius_y=outer_radius_y,
+        height=height,
+        floor_thickness=floor_thickness,
+        roof_thickness=roof_thickness,
+        char_length=char_length,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _cylinder_elliptical_gmsh(
+    mesh_name: str | Path,
+    inner_radius_x: float,
+    outer_radius_x: float,
+    inner_radius_y: float | None,
+    outer_radius_y: float | None,
+    height: float,
+    floor_thickness: float,
+    roof_thickness: float,
+    char_length: float,
+    verbose: bool,
+    order: int,
+) -> Path:
     gmsh = utils.require_gmsh()
 
     # --- 1. Handle Defaults for Ellipse vs Circle ---
@@ -1080,14 +1220,13 @@ def cylinder_elliptical(
                 groups["OUTSIDE"].append(tag)
                 logger.info(f"Surface {tag} (MaxExt={max_radial_extent:.2f}) mapped -> OUTSIDE")
 
-    # Add dynamically mapped physical groups
-    tag_idx = 1
     for name, tags in groups.items():
         if tags:
-            gmsh.model.addPhysicalGroup(2, tags, tag=tag_idx, name=name)
-            tag_idx += 1
+            gmsh.model.addPhysicalGroup(2, tags, tag=CYLINDER_TAGS[name], name=name)
 
-    gmsh.model.addPhysicalGroup(3, [t[1] for t in shell], tag=tag_idx, name="VOLUME")
+    gmsh.model.addPhysicalGroup(
+        3, [t[1] for t in shell], tag=CYLINDER_TAGS["VOLUME"], name="VOLUME"
+    )
 
     # --- 4. Meshing ---
     gmsh.option.setNumber("Mesh.CharacteristicLengthMin", char_length)

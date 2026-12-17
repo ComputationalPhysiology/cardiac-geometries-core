@@ -56,8 +56,9 @@ dolfinx container uses that gmsh.
 - A gmsh built without Netgen makes meshes that are not optimized with Netgen: cardiac-geometries-core
   1.7.0 and later warn and carry on, earlier versions raise ([gotchas.md](gotchas.md)). Look for
   `Netgen` in `General.BuildOptions`; Debian's `python3-gmsh` leaves it out.
-- A gmsh built without OpenCASCADE cannot make the slabs, the BiV or the cylinders (they use gmsh's
-  OpenCASCADE kernel); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
+- A gmsh built without OpenCASCADE cannot make the slabs, the BiV or the cylinders with gmsh (they
+  use gmsh's OpenCASCADE kernel; `slab`, `cylinder` and `cylinder_elliptical` need no gmsh with
+  their default `mesher="numpy"`); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
   packages and other distributions' builds vary in which features they include: check
   `General.BuildOptions`.
 - A gmsh with a graphical interface needs X11 and OpenGL libraries at run time even when no window

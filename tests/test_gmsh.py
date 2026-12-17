@@ -47,7 +47,7 @@ def test_biv_ellipsoid(tmp_path):
 
 def test_cylinder(tmp_path):
     mesh_path = tmp_path.with_suffix(".msh")
-    cgc.cylinder(mesh_name=mesh_path)
+    cgc.cylinder(mesh_name=mesh_path, mesher="gmsh")
 
 
 def test_invalid_order(tmp_path):

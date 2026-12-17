@@ -30,7 +30,9 @@ about 1% on another platform (Linux x86_64 gave 2,838 tets for the first row).
 | | `char_length` 2.5 | 6,588 tets | 0.2 s |
 | `cylinder_cut`, D-shaped, radii 20 / 28, height 60, floor 8 | `char_length` 3 | 15,910 tets | 0.6 s |
 
-The `slab` rows are for `mesher="gmsh"`; the default numpy slab has 6 tetrahedra per grid cell, `6 * ceil(20 / dx) * ceil(7 / dx) * ceil(3 / dx)` in total.
+The `slab` and `cylinder` rows are for `mesher="gmsh"`. The default numpy `cylinder` has 960
+tetrahedra (split from 160 hexahedra) at `char_length` 5, and 7,680 (from 1,280) at 2.5. The
+default numpy slab has 6 tetrahedra per grid cell, `6 * ceil(20 / dx) * ceil(7 / dx) * ceil(3 / dx)` in total.
 
 Halving the size gives about 6–7 times the elements and 8 times the time, so `slab` at `dx` 0.1 mm
 (the finest resolution of the Niederer benchmark) would be about 1.7 million tets and several
@@ -133,7 +135,7 @@ check_mesh("results/lv.msh")  # the file to check
 ```
 
 - For `slab_in_bath` with its default margins it reports 360 of 1448 boundary triangles without a
-  marker, and "the mesh is empty" for a cylinder whose inner radius exceeds the outer. Before
+  marker, and "the mesh is empty" for a gmsh cylinder whose inner radius exceeds the outer. Before
   cardiac-geometries-core 1.7, `biv_ellipsoid(rv_offset_x=0.5)` gave 208 of 3114, and some RV offsets
   left out the `LV` marker altogether: check also that every marker you need is listed.
 - Each marker's bounding box shows where it is: for the LV, `BASE` should lie in one plane, and

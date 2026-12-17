@@ -663,8 +663,10 @@ def test_skill_behaviour_claims(tmp_path):
     path = _quiet(cardiac_geometries_core.slab, tmp_path / "b.vtk", dx=3.0, mesher="gmsh")
     assert path.suffix == ".msh"
 
+    with pytest.raises(ValueError, match="inner_radius"):
+        cardiac_geometries_core.cylinder(tmp_path / "c.msh", inner_radius=20, outer_radius=15)
     path = cardiac_geometries_core.cylinder(
-        tmp_path / "c.msh", inner_radius=20, outer_radius=15, verbose=False
+        tmp_path / "c.msh", inner_radius=20, outer_radius=15, verbose=False, mesher="gmsh"
     )
     gmsh.initialize()
     gmsh.open(str(path))
@@ -753,7 +755,10 @@ def test_skill_lv_and_biv_claims(tmp_path):
     out, total = _outward(flat, "ENDO")
     assert out == total, "lv_ellipsoid_flat_base's triangles no longer all point out"
     assert (
-        _outward(cardiac_geometries_core.cylinder(tmp_path / "c.msh", verbose=False), "INSIDE")[0]
+        _outward(
+            cardiac_geometries_core.cylinder(tmp_path / "c.msh", verbose=False, mesher="gmsh"),
+            "INSIDE",
+        )[0]
         == 0
     )
     for offset in (0.99, 0.5):

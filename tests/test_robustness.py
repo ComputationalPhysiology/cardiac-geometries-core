@@ -18,11 +18,11 @@ COARSE = {
     "slab": {"dx": 3.0, "mesher": "gmsh"},
     "slab_in_bath": {"dx": 0.1},
     "biv_ellipsoid": {"char_length": 0.8},
-    "cylinder": {"verbose": False},
+    "cylinder": {"verbose": False, "mesher": "gmsh"},
     "cylinder_racetrack": {"verbose": False, "char_length": 5.0},
     "cylinder_D_shaped": {"verbose": False, "char_length": 5.0},
     "cylinder_cut": {"verbose": False, "char_length": 8.0},
-    "cylinder_elliptical": {"verbose": False},
+    "cylinder_elliptical": {"verbose": False, "mesher": "gmsh"},
 }
 
 
@@ -115,7 +115,7 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         with monkeypatch.context() as m:
             m.setattr(gmsh.model.mesh, "generate", fail)
             with pytest.raises(RuntimeError, match="meshing failed"):
-                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False)
+                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False, mesher="gmsh")
         assert gmsh.model.list() == models
         assert gmsh.model.getEntities(3) == [(3, 1)]
     finally:

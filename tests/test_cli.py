@@ -128,15 +128,21 @@ def test_script_higher_order(script, order, tmp_path: Path):
     runner = CliRunner()
     path = tmp_path.with_suffix(".msh")
     # the numpy mesher makes orders 1 and 2 only
-    mesher = ["--mesher", "gmsh"] if script is cli.slab else []
+    numpy_default = (cli.slab, cli.cylinder, cli.cylinder_elliptical)
+    mesher = ["--mesher", "gmsh"] if script in numpy_default and order > 2 else []
     res = runner.invoke(script, ["--order", str(order), *mesher, path.as_posix()])
     assert res.exit_code == 0
     assert element_orders(path) == {order}
 
 
-def test_slab_cli_options(tmp_path: Path):
+@pytest.mark.parametrize(
+    "script",
+    [cli.slab, cli.cylinder, cli.cylinder_elliptical],
+    ids=["slab", "cylinder", "cylinder_elliptical"],
+)
+def test_cli_cell_type_option(script, tmp_path: Path):
     path = tmp_path / "out.msh"
-    res = CliRunner().invoke(cli.slab, [path.as_posix(), "--cell-type", "hexahedron"])
+    res = CliRunner().invoke(script, [path.as_posix(), "--cell-type", "hexahedron"])
     assert res.exit_code == 0, res.output
     # $Elements lines: id type ntags tags... nodes. Types 15 point, 1 line, 3 quad, 5 hex.
     lines = path.read_text().split("$Elements\n")[1].split("$EndElements")[0].splitlines()[1:]

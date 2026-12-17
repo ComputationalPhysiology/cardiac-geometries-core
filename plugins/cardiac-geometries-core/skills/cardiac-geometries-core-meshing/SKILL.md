@@ -37,8 +37,9 @@ python -c "import importlib.metadata as m, gmsh; print(m.version('cardiac-geomet
   endocardial markers to `LV` and `RV` (they were `LV_ENDO` and `RV_ENDO`, with other default
   dimensions); 1.2 added `cylinder_elliptical`, 1.1 `cylinder_cut`. Check the installed version by
   the feature you need (`inspect.signature(cardiac_geometries_core.slab)` lists `order` or not).
-- gmsh must be built with OpenCASCADE: the BiV, all cylinders and `slab(mesher="gmsh")` use it (only the LV
-  ellipsoids do without). Check with
+- gmsh must be built with OpenCASCADE: the BiV, `cylinder_racetrack`, `cylinder_D_shaped`,
+  `cylinder_cut`, and `slab`, `cylinder` and `cylinder_elliptical` with `mesher="gmsh"` use it (only
+  the LV ellipsoids do without). Check with
   `python -c "import gmsh; gmsh.initialize(); print(gmsh.option.getString('General.BuildOptions'))"`
   and look for `OpenCASCADE`.
 - If the import fails, or pip cannot find gmsh (there is no PyPI wheel for Linux on ARM, `aarch64`),
@@ -84,7 +85,9 @@ explicit yes. The axes that matter:
   cross-section for an axisymmetric model.
 - **Which cylinder function.** `cylinder_cut` (racetrack or D-shaped, with fillets) and
   `cylinder_racetrack` / `cylinder_D_shaped` give the same shapes with different markers
-  ([geometries.md](geometries.md)).
+  ([geometries.md](geometries.md)). `cylinder` and `cylinder_elliptical` are structured O-grid
+  meshes by default (`mesher="numpy"`, no gmsh needed; `cell_type="hexahedron"` keeps the
+  hexahedra), or unstructured gmsh tetrahedra with `mesher="gmsh"`.
 - **Python, `geo` or Docker.** Same geometry, but some defaults differ between Python and `geo`
   (the table in [geometries.md](geometries.md)); pass every dimension explicitly in either.
 - **This package or another.** cardiac-geometriesx for dolfinx meshes with fibres, AHA segments and
