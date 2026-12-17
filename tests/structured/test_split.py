@@ -438,21 +438,57 @@ def test_split_2d_mesh_reads_in_dolfinx(tmp_path, order):
         assert len(tags.find(g.tag)) == len(g.entities), g.name
 
 
+#: gmsh element type of each (dimension, order) in a simplex mesh.
+GMSH_TYPES = {
+    (0, 1): 15,
+    (0, 2): 15,
+    (1, 1): 1,
+    (1, 2): 8,
+    (2, 1): 2,
+    (2, 2): 9,
+    (3, 1): 4,
+    (3, 2): 11,
+}
+
+
+def split_3d(order):
+    return to_simplices(
+        assemble(boxes((2, 1, 1), size=(2.0, 1.0, 1.0)), order=order, markers=CUBE_MARKERS)
+    )
+
+
+def split_2d(order):
+    mesh = assemble(
+        [Block(quarter_annulus, (3, 4), ANNULUS_2D_FACES)],
+        order=order,
+        markers={**ANNULUS_2D_MARKERS, "CORNER": (0, 5)},
+        peaks={"CORNER": (1.0, 0.0, 0.0)},
+    )
+    return to_simplices(mesh)
+
+
+@pytest.mark.parametrize("make", [split_3d, split_2d], ids=["3d", "2d"])
 @pytest.mark.parametrize("order", [1, 2])
-def test_split_mesh_reads_in_gmsh(tmp_path, order):
+def test_split_mesh_reads_in_gmsh(tmp_path, order, make):
     gmsh = pytest.importorskip("gmsh")
-    mesh = assemble(boxes((2, 1, 1), size=(2.0, 1.0, 1.0)), order=order, markers=CUBE_MARKERS)
-    split = to_simplices(mesh)
+    split = make(order)
     path = write_msh(split, tmp_path / f"split{order}.msh")
     gmsh.initialize(["-v", "0"])
     try:
         gmsh.open(str(path))
         assert gmsh.model.getPhysicalGroups() == [(g.dim, g.tag) for g in split.groups]
-        types, tags, _ = gmsh.model.mesh.getElements(3)
-        assert [int(t) for t in types] == [4 if order == 1 else 11]
-        assert len(tags[0]) == len(split.cells)
-        types, tags, _ = gmsh.model.mesh.getElements(2)
-        assert [int(t) for t in types] == [2 if order == 1 else 9]
-        assert len(tags[0]) == sum(len(g.entities) for g in split.groups if g.dim == 2)
+        for dim in range(split.tdim + 1):
+            types, tags, _ = gmsh.model.mesh.getElements(dim)
+            expected = sum(len(g.entities) for g in split.groups if g.dim == dim)
+            assert [int(t) for t in types] == ([GMSH_TYPES[(dim, order)]] if expected else [])
+            assert sum(len(t) for t in tags) == expected
+        assert sum(len(t) for t in gmsh.model.mesh.getElements(split.tdim)[1]) == len(split.cells)
+        for g in split.groups:  # each group's elements, through its elementary entities
+            count = 0
+            for entity in gmsh.model.getEntitiesForPhysicalGroup(g.dim, g.tag):
+                types, tags, nodes = gmsh.model.mesh.getElements(g.dim, int(entity))
+                assert [int(t) for t in types] == [GMSH_TYPES[(g.dim, order)]], g.name
+                count += len(tags[0])
+            assert count == len(g.entities), g.name
     finally:
         gmsh.finalize()
