@@ -127,9 +127,11 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   ends. `cylinder_racetrack`, `cylinder_D_shaped` and `cylinder_cut` then raise a `ValueError`
   naming `inner_flat_face_distance`, `outer_flat_face_distance` and, in `cylinder_cut`,
   `fillet_radius` with their values, and saying what helps: similar ratios, a smaller fillet, a
-  smaller `char_length`. The guard checks the hexahedra (worst scaled Jacobian at least 0.1),
-  whichever `cell_type` is asked for; tetrahedra split from accepted hexahedra can still be poor
-  where the cells are thin. In `cylinder_cut` each fillet must also be smaller than its
+  smaller `char_length`. The guard checks the mapping, by the hexahedra's quality (worst scaled
+  Jacobian at least 0.1), whichever `cell_type` is asked for. Tetrahedra split from thin or long
+  cells (a tiny flat, a thin floor or roof layer, a coarse `char_length`) can still score low,
+  down to about 0.001: use a smaller `char_length`, and avoid floor and roof layers much thinner
+  than it, for better tetrahedra. In `cylinder_cut` each fillet must also be smaller than its
   flat-face distance.
 
 ## Markers

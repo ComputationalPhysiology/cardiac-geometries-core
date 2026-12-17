@@ -348,6 +348,18 @@ def test_profile_cylinder_guard(name, kwargs, cell_type):
         assert scaled_jacobians(hexahedra).min() >= HEXAHEDRON_FLOOR
 
 
+def test_profile_cylinder_worst_accepted_tetrahedra():
+    """The guard checks the hexahedra; tetrahedra split from thin cells can score low. The
+    lowest tetrahedron quality among 811 accepted shapes of a random sample at the default
+    sizes (Task 7 report): a D-shaped cylinder with a tiny inner flat. Pinned so it can't
+    silently get worse (measured 0.00134; hexahedra 0.189)."""
+    kwargs = {"inner_flat_face_distance": 0.2315, "outer_flat_face_distance": 15.51}
+    tetrahedra = structured.cylinder_D_shaped(**kwargs)
+    assert scaled_jacobians(tetrahedra).min() >= 0.0013
+    hexahedra = structured.cylinder_D_shaped(cell_type="hexahedron", **kwargs)
+    assert scaled_jacobians(hexahedra).min() >= HEXAHEDRON_FLOOR
+
+
 def test_profile_cylinder_guard_keeps_the_fold_error():
     with pytest.raises(ValueError, match="fold") as error:
         structured.cylinder_racetrack(inner_flat_face_distance=0.65, outer_flat_face_distance=18)
