@@ -22,7 +22,14 @@ import click
 import numpy as np
 import pytest
 
-gmsh = pytest.importorskip("gmsh")
+try:
+    import gmsh
+except ImportError:
+    gmsh = None
+
+# The checks that run gmsh need it; the checks of the skill's text, names and options do not, so
+# they also run in the job without gmsh.
+needs_gmsh = pytest.mark.skipif(gmsh is None, reason="These cases run gmsh, which is not installed")
 
 import cardiac_geometries_core
 from cardiac_geometries_core import cli
@@ -500,6 +507,7 @@ def _known_names() -> set[str]:
     return names
 
 
+@needs_gmsh
 def test_skill_marker_table():
     """geometries.md's marker table gives, for every geometry function (and the variants it
     lists), exactly the markers (name and tag) the function writes."""
@@ -516,18 +524,19 @@ def test_skill_marker_table():
     assert not wrong, f"markers in the table that differ from the mesh: {wrong}"
 
 
+def _table_marker_names() -> set[str]:
+    """The marker names in geometries.md's marker table (`test_skill_marker_table` checks the
+    table against the meshes)."""
+    rows = _table_rows(_read("geometries.md"), "| Function | Markers")
+    return {n for cells in rows for n, _ in re.findall(r"`(\w+)` (\d+)", " ".join(cells[1:]))}
+
+
 def test_skill_prose_names_exist():
     """Every identifier-like name the skill writes as inline code with an underscore or a digit
     (`psize_ref`, `r_long_epi`, `X0`, `BathZ1`) is a function, keyword argument, `Literal` value,
     CLI command or option, marker name, a name its own blocks define, or a known name of gmsh,
     meshio or dolfinx. Quoted names (`"racetrack"`, `"ENDO"`, `"y0"`) likewise."""
-    markers = {n for f in FUNCTIONS for n, _ in _markers(f)}
-    floors = [
-        f
-        for f, func in FUNCTIONS.items()
-        if "floor_thickness" in inspect.signature(func).parameters
-    ]
-    markers |= {n for f in floors for n, _ in _markers(f, "floor and roof")}
+    markers = _table_marker_names()
     bound = set()
     for block in _python_blocks(_skill_text()):
         for node in ast.walk(ast.parse(block)):
@@ -646,6 +655,7 @@ def test_skill_geometry_numbers(tmp_path):
     _says("geometries.md", f"z = {-biv['lv_radius_z'].default:g}")
 
 
+@needs_gmsh
 def test_skill_behaviour_claims(tmp_path):
     """Behaviour gotchas.md describes for 1.7 and later. When the package changes one of these,
     this fails: update the skill for both the old and the new behaviour."""
@@ -742,6 +752,7 @@ def _group_x_range(path: Path, name: str) -> float:
         gmsh.finalize()
 
 
+@needs_gmsh
 def test_skill_lv_and_biv_claims(tmp_path):
     """The LV's ring markers run along the ventricle, the surface triangles' orientation differs
     between the two LV functions, and an RV offset just below the default, which dropped the `LV`
@@ -782,6 +793,7 @@ def test_skill_lv_and_biv_claims(tmp_path):
         assert _mesh_stats(biv)[1] == 0, f"rv_offset_x={offset} leaves triangles unmarked again"
 
 
+@needs_gmsh
 def test_skill_mesh_numbers(tmp_path):
     """Element counts meshes.md quotes, and the unmarked boundary triangles gotchas.md quotes for
     slab_in_bath, to within COUNT_TOLERANCE. Meshes differ between gmsh versions, so this runs only

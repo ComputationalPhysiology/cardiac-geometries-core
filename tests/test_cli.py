@@ -200,3 +200,12 @@ def test_slab_cli_clean_errors(args, message, tmp_path: Path):
     assert res.exit_code != 0
     assert isinstance(res.exception, SystemExit)  # a usage error, not a traceback
     assert message in res.output
+
+
+@needs_gmsh
+def test_slab_in_bath_cli_prints_deprecation(tmp_path: Path):
+    result = CliRunner().invoke(
+        cli.slab_in_bath, [str(tmp_path / "b.msh"), "--dx", "0.2", "--bz", "0.2"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "slab_in_bath is deprecated and will be removed" in result.output

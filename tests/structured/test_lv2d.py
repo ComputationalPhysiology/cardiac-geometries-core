@@ -145,9 +145,7 @@ def test_lv2d_numpy(shape, cell_type, order):
     for surface in ("endo", "epi"):
         # every node of the curve, edge nodes included at order 2
         nodes = mesh.points[np.unique(mesh.group(surface.upper()).entities)]
-        residual = ellipse_residual(
-            nodes, args[f"r_long_{surface}"], args[f"r_short_{surface}"]
-        )
+        residual = ellipse_residual(nodes, args[f"r_long_{surface}"], args[f"r_short_{surface}"])
         assert np.abs(residual).max() < 1e-12, surface
         name = "ENDOPT" if surface == "endo" else "EPIPT"
         (node,) = mesh.group(name).entities.ravel()
@@ -211,8 +209,12 @@ def test_lv2d_default_is_gmsh(tmp_path):
 @needs_gmsh
 @pytest.mark.parametrize("size", [3.0, 1.5])
 def test_lv2d_matches_gmsh(size, tmp_path):
-    numpy_groups = gmsh_group_measures(cgc.lv_ellipsoid_2D(tmp_path / "n.msh", mesher="numpy", psize_ref=size))
-    gmsh_groups = gmsh_group_measures(cgc.lv_ellipsoid_2D(tmp_path / "g.msh", mesher="gmsh", psize_ref=size))
+    numpy_groups = gmsh_group_measures(
+        cgc.lv_ellipsoid_2D(tmp_path / "n.msh", mesher="numpy", psize_ref=size)
+    )
+    gmsh_groups = gmsh_group_measures(
+        cgc.lv_ellipsoid_2D(tmp_path / "g.msh", mesher="gmsh", psize_ref=size)
+    )
     assert numpy_groups.keys() == gmsh_groups.keys()
     assert set(numpy_groups) == {(d, t, n) for n, (d, t) in LV_2D_MARKERS.items()}
     for key, value in numpy_groups.items():
@@ -239,7 +241,9 @@ def test_lv2d_dolfinx_round_trip(cell_type, order, tmp_path):
     assert len(cell_tags.find(4)) == len(mesh.cells)
 
     dx = ufl.Measure("dx", domain=dmesh, metadata={"quadrature_degree": 8})
-    area = dmesh.comm.allreduce(fem.assemble_scalar(fem.form(fem.Constant(dmesh, 1.0) * dx)), op=MPI.SUM)
+    area = dmesh.comm.allreduce(
+        fem.assemble_scalar(fem.form(fem.Constant(dmesh, 1.0) * dx)), op=MPI.SUM
+    )
     exact = analytic_area(DEFAULTS)
     # linear cells cut the corners of the curved surfaces: the area is a little low
     assert abs(area / exact - 1) < (2e-2 if order == 1 else 1e-4), (area, exact)

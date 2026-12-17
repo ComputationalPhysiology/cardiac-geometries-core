@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 import numpy as np
 
@@ -148,6 +149,9 @@ def slab_in_bath(
 ):
     """Create slab inside a bath
 
+    .. deprecated:: 2.0
+        ``slab_in_bath`` is deprecated and will be removed.
+
     Parameters
     ----------
     mesh_name : str, optional
@@ -176,6 +180,10 @@ def slab_in_bath(
     Path
         Path to the mesh file
     """
+    # stacklevel 3: this function runs inside utils.gmsh_session's wrapper.
+    warnings.warn(
+        "slab_in_bath is deprecated and will be removed", DeprecationWarning, stacklevel=3
+    )
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:

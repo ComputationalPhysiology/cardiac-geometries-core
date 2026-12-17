@@ -14,7 +14,7 @@ units for different functions (below). All take `order` (1 or higher; 1.6 and la
 | `lv_ellipsoid_2D` | half cross-section of `lv_ellipsoid`, triangles | x, in the plane z = 0, y ≤ 0 | mm | `psize_ref` |
 | `biv_ellipsoid` | two fused ellipsoids, truncated | z; apex at -z, base at z = `base_cut_z` | cm | `char_length` |
 | `slab` | box from the origin to (`lx`, `ly`, `lz`) | none | mm (20 × 7 × 3) | `dx` |
-| `slab_in_bath` | the slab inside a larger box | none | no clear unit (1 × 0.01 × 0.5, `dx` 0.001) | `dx` |
+| `slab_in_bath` | the slab inside a larger box; deprecated in 2.0, to be removed (it warns) | none | no clear unit (1 × 0.01 × 0.5, `dx` 0.001) | `dx` |
 | `cylinder` | thick circular cylinder | z, from 0 to `height` | mm | `char_length` |
 | `cylinder_elliptical` | thick elliptical cylinder | z | mm | `char_length` |
 | `cylinder_racetrack` | two flat sides | z | mm | `char_length` |
@@ -149,7 +149,7 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   smaller `char_length`. The guard checks the mapping, by the hexahedra's quality (worst scaled
   Jacobian at least 0.1), whichever `cell_type` is asked for. Tetrahedra split from thin or long
   cells (a tiny flat, a thin floor or roof layer, a coarse `char_length`) can still score low,
-  down to about 0.001: use a smaller `char_length`, and avoid floor and roof layers much thinner
+  arbitrarily low for very thin layers (the score scales with the layer's thickness): use a smaller `char_length`, and avoid floor and roof layers much thinner
   than it, for better tetrahedra. In `cylinder_cut` each fillet must also be smaller than its
   flat-face distance.
 

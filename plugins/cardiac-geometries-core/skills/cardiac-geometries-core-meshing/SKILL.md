@@ -27,10 +27,16 @@ Reference files (read when a step needs them):
 ## Step 1: Check the environment
 
 ```bash
-python -c "import importlib.metadata as m, gmsh; print(m.version('cardiac-geometries-core'), gmsh.__version__)"
+python -c "import importlib.metadata as m; print(m.version('cardiac-geometries-core'))"
+python -c "import gmsh; print(gmsh.__version__)"
 ```
 
-- The skill describes cardiac-geometries-core 1.7. 1.7 lets the functions run inside your own gmsh
+Since 2.0 gmsh is an optional extra (`pip install "cardiac-geometries-core[gmsh]"`); the second
+command is needed only for the gmsh paths (the LV ellipsoids' default, the BiV, `mesher="gmsh"`).
+
+- The skill describes cardiac-geometries-core 2.0. 2.0 adds `cell_type` (hexahedra, and
+  quadrilaterals in 2D) and `mesher`, makes numpy the default for the slab and the cylinders, makes
+  gmsh optional, unifies the markers and deprecates `slab_in_bath`. 1.7 lets the functions run inside your own gmsh
   session, cleans up after a failed call, marks every BiV surface for any RV offset, and meshes
   without Netgen (with a warning); [gotchas.md](gotchas.md) says what older versions do instead. 1.6
   added `order` (higher-order elements). 1.4 added `floor_thickness` and `roof_thickness` to the cylinders and renamed the BiV's

@@ -142,6 +142,9 @@ triangles that point out of the volume.
 
 ## `slab_in_bath` with its Python defaults
 
+`slab_in_bath` is deprecated in 2.0 and will be removed: it raises a `DeprecationWarning` (and
+`geo slab-in-bath` prints the same message). Prefer `slab` for new work.
+
 **What happens:** with no arguments it runs for minutes (stopped after five); with `dx` 0.05 and
 the default margins it leaves 360 of 1448 boundary triangles unmarked, prints 16 lines, and names
 the lower y face `y0` (lower case).
@@ -163,8 +166,8 @@ The numpy mesher also rejects valid shapes it can't mesh well: its quality guard
 the inner and outer flats sit at very different angular positions or a flat is close to the
 centre, and in `cylinder_cut` a fillet must be smaller than its flat-face distance
 ([geometries.md](geometries.md)). The guard checks the mapping (the hexahedra's quality); the
-tetrahedra split from thin or long cells can still score low, so use a smaller `char_length`
-(and floor and roof layers not much thinner than it) for better tetrahedra.
+tetrahedra split from thin or long cells can still score arbitrarily low for very thin layers,
+so use a smaller `char_length` (and floor and roof layers not much thinner than it) for better tetrahedra.
 **Do instead:** check inner < outer yourself, and run the check in [meshes.md](meshes.md), which
 reports an empty mesh. For a shape the numpy mesher rejects, pass `mesher="gmsh"`.
 <!-- verified: cylinder ri 20 ro 15 -> no elements (mesher="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; numpy guard: structured.cylinder.HEXAHEDRON_FLOOR, test_cylinder_profiles.py::test_profile_cylinder_guard; test_agent_skill.py::test_skill_behaviour_claims -->

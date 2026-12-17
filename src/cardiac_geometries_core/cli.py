@@ -640,6 +640,8 @@ def slab_in_bath(
 
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(level=level, format="%(levelname)s: %(message)s")
+    # Python hides DeprecationWarning raised outside __main__, so say it on the console too.
+    click.echo("slab_in_bath is deprecated and will be removed", err=True)
 
     slab_in_bath(
         mesh_name=outname,

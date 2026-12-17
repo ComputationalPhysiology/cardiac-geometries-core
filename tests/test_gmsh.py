@@ -59,3 +59,11 @@ def test_invalid_order(tmp_path):
 def test_invalid_order_numpy(tmp_path):
     with pytest.raises(ValueError, match="order"):
         cgc.slab(mesh_name=tmp_path / "slab.msh", order=0)
+
+
+def test_slab_in_bath_deprecated(tmp_path):
+    with pytest.warns(
+        DeprecationWarning, match="slab_in_bath is deprecated and will be removed"
+    ) as record:
+        cgc.slab_in_bath(tmp_path / "bath.msh", dx=0.2, bz=0.2)
+    assert record[0].filename == __file__, "the warning should point at the caller"
