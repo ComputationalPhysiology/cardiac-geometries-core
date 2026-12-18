@@ -114,14 +114,16 @@ is far below the others (around 0.1 or less), try a slightly different `char_len
 
 **What happens:** a boundary condition on `ENDORING` or `EPIRING` acts along the whole length of the
 ventricle, from apex to base, not on the base's edge.
-**Why:** in `lv_ellipsoid` and `lv_ellipsoid_flat_base` (and the functions built on them) these
-markers hold the endocardial and epicardial meridian curves along the four seams of the revolution,
-plus one radial line on the base, not the circles where the base meets the endocardium and the
-epicardium.
-**Do instead:** take the base rings from the mesh: the nodes of `BASE` at the endocardial and
-epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`). The apex points `ENDOPT` and
-`EPIPT` are correct.
-<!-- verified: per curve of the groups (gmsh 4.15.2, 7/10/17/20): EPIRING curve 4 spans x -5..20 with r 0..9.99 (the whole epicardial meridian), curves 9/26/43 x -5..17 r 0..7; ENDORING curve 2 is the radial base line (x -5, r 6.69..9.68), curves 7/24/41 span x -5..20; same in lv_ellipsoid; test_agent_skill.py::test_skill_behaviour_claims -->
+**Why:** in `lv_ellipsoid` and `lv_ellipsoid_flat_base` (and the functions built on them) meshed
+with gmsh (the default) each of these markers mixes curves from the seams of the revolution:
+`EPIRING` holds one epicardial and three endocardial meridians (apex to base), and `ENDORING` the
+radial base line in the plane z = 0 and three epicardial meridians. Neither holds the circles where
+the base meets the endocardium and the epicardium.
+**Do instead:** pass `backend="numpy"` (2.0 and later), whose `ENDORING` and `EPIRING` are the
+edges `BASE` shares with `ENDO` and `EPI`; or take the base rings from the gmsh mesh: the nodes of
+`BASE` at the endocardial and epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`).
+The apex points `ENDOPT` and `EPIPT` are correct.
+<!-- verified: per curve of the groups (gmsh 4.15.2, 7/10/17/20; the entity bounding boxes in tests/structured/lv_gmsh_models.json): EPIRING curve 4 spans x -5..20 with r 0..9.99 (the whole epicardial meridian), curves 9/26/43 x -5..17 r 0..7; ENDORING curve 2 is the radial base line (x -5, r 6.69..9.68), curves 7/24/41 span x -5..20; same in lv_ellipsoid; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## Surface triangles point different ways
 
@@ -129,14 +131,19 @@ epicardial radii (or the edges `BASE` shares with `ENDO` and `EPI`). The apex po
 surface triangle's nodes gets the sign wrong on some surfaces.
 **Why:** gmsh keeps the orientation of the geometry's faces. In `lv_ellipsoid` every marked triangle
 points into the wall; in `lv_ellipsoid_flat_base`, the slabs and the BiV every one points out of the
-volume; in the cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
-the wall while the other surfaces, the inner floor and roof included, point out.
+volume; in the gmsh cylinders the inner walls (`INSIDE`, `INSIDE_CURVED`, `INSIDE_FLAT`, ...) point into
+the wall while the other surfaces, the inner floor and roof included, point out. The structured
+meshes (`backend="numpy"`, the default for the slab and the cylinders, an option for the LV) point
+every marked facet out of the volume, the cylinders' `INSIDE` markers included (into the cavity).
 **Do instead:** take the outward normal from the volume element the face belongs to (as dolfinx's
 `FacetNormal` does), or check and flip: the check in [meshes.md](meshes.md) counts, per marker, the
 triangles that point out of the volume.
-<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); test_agent_skill.py::test_skill_behaviour_claims -->
+<!-- verified: check_block2 on lv_ellipsoid (0 of 382 ENDO out), lv_ellipsoid_flat_base (380 of 380), slab, slab_in_bath, biv (all out), cylinder (+ floor), cylinder_elliptical, cylinder_racetrack, cylinder_D_shaped (INSIDE* 0 out, the rest all out), cylinder_cut d_shaped with floor (INSIDE_FLAT/INSIDE_CURVED 0 out, INSIDE_BOTTOM all out); numpy (2.0 branch): cylinder(floor_thickness=3, roof_thickness=3), cylinder_elliptical and slab, every marker all out; racetrack, D-shaped and cut cylinders: test_cylinder_profiles.py asserts every facet outward; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## `slab_in_bath` with its Python defaults
+
+`slab_in_bath` is deprecated in 2.0 and will be removed: it raises a `DeprecationWarning` (and
+`geo slab-in-bath` prints the same message). Prefer `slab` for new work.
 
 **What happens:** with no arguments it runs for minutes (stopped after five); with `dx` 0.05 and
 the default margins it leaves 360 of 1448 boundary triangles unmarked, prints 16 lines, and names
@@ -149,21 +156,29 @@ the lower y face `y0` (lower case).
 
 ## Inverted or impossible dimensions are accepted
 
-**What happens:** `cylinder(inner_radius=20, outer_radius=15)` writes a file with no elements and no
-error; `cylinder_cut(inner_radius=25)` (outer 20) writes a mesh without complaint; a
-`fillet_radius` too large for the corner is reduced without a word.
-**Why:** only the flat-face distances are checked against the radii (`ValueError`), and the fillet
-is capped at the gap.
+**What happens:** `cylinder(inner_radius=20, outer_radius=15, backend="gmsh")` writes a file with
+no elements and no error, and `cylinder_cut(inner_radius=25, backend="gmsh")` (outer 20) writes a
+mesh without complaint (the default numpy backend raises a `ValueError` for both); with either
+backend a `fillet_radius` too large for the corner is reduced without a word.
+**Why:** the gmsh versions check only the flat-face distances against the radii (`ValueError`), and
+the fillet is capped at the gap.
+The numpy backend also rejects valid shapes it can't mesh well: its quality guard raises when
+the inner and outer flats sit at very different angular positions or a flat is close to the
+centre, and in `cylinder_cut` a fillet must be smaller than its flat-face distance
+([geometries.md](geometries.md)). The guard checks the mapping (the hexahedra's quality); the
+tetrahedra split from thin or long cells can still score arbitrarily low for very thin layers,
+so use a smaller `char_length` (and floor and roof layers not much thinner than it) for better tetrahedra.
 **Do instead:** check inner < outer yourself, and run the check in [meshes.md](meshes.md), which
-reports an empty mesh.
-<!-- verified: cylinder ri 20 ro 15 -> no elements; cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; test_agent_skill.py::test_skill_behaviour_claims -->
+reports an empty mesh. For a shape the numpy backend rejects, pass `backend="gmsh"`.
+<!-- verified: cylinder ri 20 ro 15 -> no elements (backend="gmsh"; numpy: ValueError); cylinder_cut inner 25 -> 1443 tets; fillet_radius 20 gives the same mesh as None (2358 tets, minSICN 0.302); inner_flat_face_distance 14 -> ValueError; numpy guard: structured.cylinder.HEXAHEDRON_FLOOR, test_cylinder_profiles.py::test_profile_cylinder_guard; test_agent_skill.py::test_skill_behaviour_claims -->
 
 ## Marker names and tags differ between shapes
 
 **What happens:** code that looks up `"MYOCARDIUM"` or tag 7 works for one shape and fails, or
 silently picks another region, for the next.
 **Why:** the volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`; tags depend on the function, and a
-cylinder's floor or roof adds markers and moves the volume's tag.
+cylinder's floor or roof adds markers (and, before 2.0, moved the volume's tag in
+`cylinder_D_shaped` and `cylinder_cut`).
 **Do instead:** read the tags from the file by name ([meshes.md](meshes.md)), and check the names in
 [geometries.md](geometries.md).
 <!-- verified: test_agent_skill.py::test_skill_marker_table -->
@@ -172,7 +187,8 @@ cylinder's floor or roof adds markers and moves the volume's tag.
 
 **What happens:** the elements are flattened across the slab: worst `minSICN` 0.08 for
 `slab(lz=0.1, dx=0.25)`.
-**Why:** `dx` sets both gmsh's minimum and maximum element size.
+**Why:** `dx` sets both gmsh's minimum and maximum element size. This is the `backend="gmsh"`
+behaviour: the default numpy slab puts at least one cell across, so its cells are thin but valid.
 **Do instead:** keep `dx` at most the thinnest dimension; for a thin sheet with an exact number of
 elements across it, use a structured mesh from the solver.
 <!-- verified: thin-slab runs: lz 3 / 1 / 0.5 with dx 1: 0.48 / 0.36 / 0.35; lz 0.5 dx 0.25: 0.46; lz 0.1 dx 0.25: 0.08 -->
@@ -191,8 +207,8 @@ elements across it, use a structured mesh from the solver.
 
 **What happens:** following `help(cylinder)` gives another mesh than expected.
 **Why:** some docstrings give old defaults: `cylinder` says outer radius 20, floor and roof 10 and
-`char_length` 10 (the code: 15, 0, 0, 5); `cylinder_cut` says `roof_thickness` defaults to None
-and mirrors the floor (the code: 0.0); `lv_ellipsoid_2D` quotes `lv_ellipsoid`'s metre defaults.
+`char_length` 10 (the code: 15, 0, 0, 5); before 2.0 `cylinder_cut` said `roof_thickness` defaults
+to None and mirrors the floor (the code: 0.0); `lv_ellipsoid_2D` quotes `lv_ellipsoid`'s metre defaults.
 Some `geo` help texts contradict themselves too: `geo cylinder-cut --help` describes
 `--inner-flat-face-distance` and `--outer-flat-face-distance` with "Default is 5.0" and "15.0" in
 the text, while the defaults are 10 and 17.

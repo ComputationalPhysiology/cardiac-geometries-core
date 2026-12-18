@@ -14,7 +14,7 @@ units for different functions (below). All take `order` (1 or higher; 1.6 and la
 | `lv_ellipsoid_2D` | half cross-section of `lv_ellipsoid`, triangles | x, in the plane z = 0, y ≤ 0 | mm | `psize_ref` |
 | `biv_ellipsoid` | two fused ellipsoids, truncated | z; apex at -z, base at z = `base_cut_z` | cm | `char_length` |
 | `slab` | box from the origin to (`lx`, `ly`, `lz`) | none | mm (20 × 7 × 3) | `dx` |
-| `slab_in_bath` | the slab inside a larger box | none | no clear unit (1 × 0.01 × 0.5, `dx` 0.001) | `dx` |
+| `slab_in_bath` | the slab inside a larger box; deprecated in 2.0, to be removed (it warns) | none | no clear unit (1 × 0.01 × 0.5, `dx` 0.001) | `dx` |
 | `cylinder` | thick circular cylinder | z, from 0 to `height` | mm | `char_length` |
 | `cylinder_elliptical` | thick elliptical cylinder | z | mm | `char_length` |
 | `cylinder_racetrack` | two flat sides | z | mm | `char_length` |
@@ -39,6 +39,20 @@ x axis. A point at angle `mu` lies at x = `r_long` cos(`mu`), at a distance
   ([gotchas.md](gotchas.md)). For a flat base at x = b use `mu_base = -acos(b / r_long)` for each
   surface, or `lv_ellipsoid_flat_base`.
 - With the Python defaults the LV spans x from -0.097 to 0.0265 and has an outer radius 0.035.
+- An apex angle off the axis (`sin(mu_apex)` not 0, for example `mu_apex_endo=-2.8`) leaves the
+  wall open at the apex; that surface is marked `APEX` (2, 9). Before 2.0 such an LV shifted the
+  surface markers (`EPI` held the open apex, `BASE` the epicardium, `ENDO` the base) and its
+  surfaces were not the ellipsoids above.
+- The LVs are unstructured gmsh tetrahedra by default. `backend="numpy"` (2.0 and later, no gmsh
+  needed; `geo lv-ellipsoid --backend numpy`) makes a structured mesh: a wall of cells about
+  `psize_ref` (or `psize / ndiv`) in size from the base to an O-grid cap on the apex, split into
+  tetrahedra or kept as hexahedra with `cell_type="hexahedron"` (which picks numpy by itself).
+  Its surface nodes lie on the ellipsoids exactly (`order=2` too), every marked facet points out
+  of the volume, and its `ENDORING` and `EPIRING` are the base's edges. It needs both apexes on
+  the axis or both off it (a `NotImplementedError` otherwise), and an open apex at least 0.05 of
+  the base's radius (a `ValueError` otherwise); `backend="gmsh"` meshes both. Open apexes near
+  that limit give thin cells at the rim: tetrahedra with a worst scaled Jacobian of about 0.04
+  to 0.06 (hexahedra about 0.8).
 
 `lv_ellipsoid_flat_base` takes the same radii and `quota_base`, the x of the base plane (default
 -5), and puts the apex at +x: with its defaults the endocardial apex is at x = 17, the epicardial at
@@ -55,7 +69,12 @@ The prolate versions (`prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`) 
 defaults (`a` 2) give an LV about 2.7 long and 1.8 across.
 
 `lv_ellipsoid_2D` makes the half cross-section in the plane z = 0 (y ≤ 0) with triangles, for a 2D
-axisymmetric model; its markers are points and curves ([the table](#markers)).
+axisymmetric model; its markers are points and curves ([the table](#markers)). It is gmsh's
+unstructured triangles by default. `backend="numpy"` (no gmsh needed; `geo lv-ellipsoid-2d --backend
+numpy`) makes a structured mesh of cells of about `psize_ref`, split into triangles, or kept as
+quadrilaterals with `cell_type="quadrilateral"` (hexahedron means the same, and the CLI's
+`--cell-type hex`; this picks numpy by itself, and `backend="gmsh"` with it raises
+`ValueError`). Its `order` is 1 or 2, and its surfaces and `ENDORING`/`EPIRING` points are exact.
 
 ## Both ventricles
 
@@ -79,8 +98,11 @@ axisymmetric model; its markers are points and curves ([the table](#markers)).
 the Niederer et al. 2011 electrophysiology benchmark in mm. `X0` is the face at x = 0, `X1` the face
 at x = `lx`, and so on for `Y0`, `Y1`, `Z0`, `Z1`. No region inside is marked: select a stimulus
 region (the benchmark's 1.5 mm cube at the corner at the origin) by coordinates in the solver
-([meshes.md](meshes.md) has a meshio example). The tetrahedra are unstructured, so a slab about
-`lz / dx` elements thick has that many only on average. `slab_in_bath` puts such a slab inside a
+([meshes.md](meshes.md) has a meshio example). By default (`backend="numpy"`, no gmsh needed) the slab is a
+structured grid of `ceil(l / dx)` cells per direction, at least one, split into tetrahedra; pass
+`cell_type="hexahedron"` to keep the hexahedra (`geo slab --cell-type hex`). `backend="gmsh"`
+(`--backend gmsh`) makes the unstructured gmsh tetrahedra instead, a slab about `lz / dx` elements
+thick having that many only on average, and allows orders above 2. `slab_in_bath` puts such a slab inside a
 bath box that extends `bx`, `by`, `bz` beyond it on each side (defaults 0, 0, 0.1: bath only above
 and below), with the volumes `Myocardium` and `Bath`. With a zero margin the bath has no side faces
 of its own and part of its boundary is left unmarked ([gotchas.md](gotchas.md)).
@@ -102,11 +124,34 @@ from z = `floor_thickness` to `height` - `roof_thickness`); the walls lie betwee
   inner and the outer outline. By default it is the smallest gap between a flat face and its circle
   (radius minus flat-face distance); on each outline a larger value is reduced to just under that
   outline's gap without a warning.
-- `floor_thickness` and `roof_thickness` (1.4 and later; 0 leaves the end open) close the cylinder
-  with a solid floor and roof. Except in `cylinder`, they add markers and move the volume's tag
-  (the table below). The cavity's surfaces, for a pressure, are the `INSIDE` markers (with
-  `INSIDE_BOTTOM` and `INSIDE_TOP` where there is a floor or roof; plain `cylinder` puts its inner
-  floor into `INSIDE`); an open end's rim is `TOP` or `BOTTOM`.
+- `floor_thickness` and `roof_thickness` (1.4 and later; 0 leaves the end open; not in
+  `cylinder_racetrack`) close the cylinder with a solid floor and roof. They add the markers
+  `INSIDE_BOTTOM` and `INSIDE_TOP` (before 2.0 they also moved the volume's tag in
+  `cylinder_D_shaped` and `cylinder_cut`). The cavity's surfaces, for a pressure, are the `INSIDE`
+  markers (`INSIDE_CURVED` and `INSIDE_FLAT` in the cylinders with flat sides; with
+  `INSIDE_BOTTOM` and `INSIDE_TOP` where there is a floor or roof; before 2.0 plain `cylinder` put
+  its inner floor and roof into `INSIDE`); an open end's rim is `TOP` or `BOTTOM`. An inner radius
+  of 0, or a floor and roof that fill the height, give a solid cylinder without `INSIDE` markers.
+- All five cylinders are structured by default (`backend="numpy"`, 2.0 and later, no gmsh
+  needed): an O-grid (a centre square and a ring of blocks) in each cross-section, extruded along
+  z, with cells of about `char_length`, split into tetrahedra or kept as hexahedra with
+  `cell_type="hexahedron"` (`geo cylinder --cell-type hex`). `backend="gmsh"`
+  (`--backend gmsh`) makes unstructured gmsh tetrahedra, also of orders above 2. Both write the
+  same markers. In the numpy mesh each flat and each curved part (a fillet joins its arc) gets
+  at least one cell along it, so a short flat (a flat-face distance close to the radius) makes
+  thin cells through the whole wall and height.
+- A quality guard in the numpy backend only (2.0; `backend="gmsh"` meshes these shapes). Inner
+  and outer flats at very different angular positions (very different flat-face distance /
+  radius ratios), or a flat close to the centre, fold or flatten the wall's cells at the flats'
+  ends. `cylinder_racetrack`, `cylinder_D_shaped` and `cylinder_cut` then raise a `ValueError`
+  naming `inner_flat_face_distance`, `outer_flat_face_distance` and, in `cylinder_cut`,
+  `fillet_radius` with their values, and saying what helps: similar ratios, a smaller fillet, a
+  smaller `char_length`. The guard checks the mapping, by the hexahedra's quality (worst scaled
+  Jacobian at least 0.1), whichever `cell_type` is asked for. Tetrahedra split from thin or long
+  cells (a tiny flat, a thin floor or roof layer, a coarse `char_length`) can still score low,
+  arbitrarily low for very thin layers (the score scales with the layer's thickness): use a smaller `char_length`, and avoid floor and roof layers much thinner
+  than it, for better tetrahedra. In `cylinder_cut` each fillet must also be smaller than its
+  flat-face distance.
 
 ## Markers
 
@@ -120,6 +165,7 @@ between functions and between variants.
 | `lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `prolate_lv_ellipsoid` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `prolate_lv_ellipsoid_flat_base` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
+| `lv_ellipsoid` with the apex off the axis (`mu_apex_endo=-2.8`, `mu_apex_epi=-2.9`) | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7, `APEX` 9; `MYOCARDIUM` 8 |
 | `create_benchmark_geometry_land15` | `ENDOPT` 1, `EPIPT` 2; `EPIRING` 3, `ENDORING` 4; `BASE` 5, `ENDO` 6, `EPI` 7; `MYOCARDIUM` 8 |
 | `lv_ellipsoid_2D` | `ENDOPT` 1, `EPIPT` 2, `ENDORING` 8, `EPIRING` 9; `APEX` 3, `ENDO` 5, `EPI` 6, `BASE` 7; `MYOCARDIUM` 4 (a surface) |
 | `biv_ellipsoid` | `EPI` 1, `BASE` 2, `LV` 3, `RV` 4; `Myocardium` 1 |
@@ -127,26 +173,30 @@ between functions and between variants.
 | `slab_in_bath` (`bx`, `by` > 0) | `X0` 1, `X1` 2, `y0` 3, `Y1` 4, `Z0` 5, `Z1` 6, `BathX0` 7, `BathX1` 8, `BathY0` 9, `BathY1` 10, `BathZ0` 11, `BathZ1` 12; `Myocardium` 13, `Bath` 14 |
 | `slab_in_bath` with no side margins (the defaults) | `X0` 1, `X1` 2, `y0` 3, `Y1` 4, `Z0` 5, `Z1` 6, `BathZ0` 11, `BathZ1` 12; `Myocardium` 13, `Bath` 14 |
 | `cylinder` | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
-| `cylinder` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
-| `cylinder` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
 | `cylinder_elliptical` | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
-| `cylinder_elliptical` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 5, `INSIDE_BOTTOM` 6; `VOLUME` 7 |
-| `cylinder_elliptical` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 5; `VOLUME` 6 |
-| `cylinder_racetrack` | `INSIDE_CURVED1` 1, `INSIDE_FLAT1` 2, `INSIDE_FLAT2` 3, `INSIDE_CURVED2` 4, `OUTSIDE_CURVED1` 5, `OUTSIDE_FLAT1` 6, `BOTTOM` 7, `OUTSIDE_FLAT2` 8, `TOP` 9, `OUTSIDE_CURVED2` 10; `VOLUME` 11 |
-| `cylinder_D_shaped` | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
-| `cylinder_D_shaped` with floor and roof | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
-| `cylinder_D_shaped` with floor only | `INSIDE_CURVED` 1, `INSIDE_FLAT` 2, `OUTSIDE_CURVED` 3, `OUTSIDE_FLAT` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
-| `cylinder_cut` | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6; `VOLUME` 7 |
-| `cylinder_cut` with floor and roof | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_TOP` 7, `INSIDE_BOTTOM` 8; `VOLUME` 9 |
-| `cylinder_cut` with floor only | `INSIDE_FLAT` 1, `INSIDE_CURVED` 2, `OUTSIDE_FLAT` 3, `OUTSIDE_CURVED` 4, `TOP` 5, `BOTTOM` 6, `INSIDE_BOTTOM` 7; `VOLUME` 8 |
+| `cylinder_elliptical` with floor and roof | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_elliptical` with floor only | `INSIDE` 1, `OUTSIDE` 2, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_racetrack` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_D_shaped` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_D_shaped` with floor and roof | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_D_shaped` with floor only | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_cut` | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4; `VOLUME` 5 |
+| `cylinder_cut` with floor and roof | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_TOP` 6, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
+| `cylinder_cut` with floor only | `INSIDE_CURVED` 8, `INSIDE_FLAT` 9, `OUTSIDE_CURVED` 10, `OUTSIDE_FLAT` 11, `TOP` 3, `BOTTOM` 4, `INSIDE_BOTTOM` 7; `VOLUME` 5 |
 
-- With only a roof, `INSIDE_TOP` takes the tag `INSIDE_BOTTOM` has with a floor only.
+- Every cylinder marker has a fixed tag (2.0 and later), the same in all five functions and both
+  backends. Before 2.0 the cylinders other than `cylinder` numbered their markers in turn, and
+  `cylinder_racetrack` split each curved and flat side into two numbered groups.
 - The volume is `MYOCARDIUM`, `Myocardium` or `VOLUME`, depending on the function, and the BiV's
   volume shares tag 1 with its `EPI` surface (different dimensions, so readers keep them apart).
 - In `slab_in_bath` the lower y face is `y0`, in lower case, unlike `slab`'s `Y0`.
-- `ENDOPT` and `EPIPT` are the LV's apex points. `ENDORING` and `EPIRING` are **not** the base's
-  edges: they hold meridian curves from apex to base ([gotchas.md](gotchas.md)).
-<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the roof-only tag from a run of cylinder_D_shaped(roof_thickness=2) (INSIDE_TOP 7, VOLUME 8) -->
+- `ENDOPT` and `EPIPT` are the LV's apex points (with an open apex, its rim's points at theta = 0,
+  in the plane z = 0).
+  With `backend="gmsh"` `ENDORING` and `EPIRING` are **not** the base's edges: they hold meridian
+  curves from apex to base ([gotchas.md](gotchas.md)); with `backend="numpy"` they are.
+<!-- verified: test_agent_skill.py::test_skill_marker_table generates every function (and the variants) and compares names and tags; the fixed tags are structured.cylinder.MARKERS, shared by both backends (test_cylinder_profiles.py checks the gmsh files' groups against them) -->
 
 ## Defaults that differ between Python and `geo`
 

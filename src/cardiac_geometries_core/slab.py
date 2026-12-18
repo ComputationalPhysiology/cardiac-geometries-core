@@ -1,11 +1,10 @@
+import warnings
 from pathlib import Path
-import gmsh
 import numpy as np
 
 from . import utils
 
 
-@utils.gmsh_session
 def slab(
     mesh_name: str | Path = "",
     lx: float = 20.0,
@@ -14,8 +13,13 @@ def slab(
     dx: float = 1.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: str | None = None,
 ):
-    """Create a slab mesh using GMSH
+    """Create a slab mesh
+
+    The faces are marked X0 (1), X1 (2), Y0 (3), Y1 (4), Z0 (5), Z1 (6) and the volume
+    Myocardium (7).
 
     Parameters
     ----------
@@ -31,14 +35,43 @@ def slab(
         Characteristic length of the mesh, by default 1.0
     verbose : bool, optional
         If True, GMSH will print messages to the console, by default False
+        (only used with backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        backend="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    backend : str, optional
+        "numpy" (no gmsh needed; the default) or "gmsh". Hexahedra need "numpy".
 
     Returns
     -------
     Path
         Path to the mesh file
     """
+    cell_type, backend = utils.resolve_backend(
+        cell_type, backend, default="numpy", tdim=3, order=order
+    )
+    if backend == "gmsh":
+        return _slab_gmsh(mesh_name, lx, ly, lz, dx, verbose, order)
+
+    from .structured import slab as structured_slab, write_msh
+
+    mesh = structured_slab(lx=lx, ly=ly, lz=lz, dx=dx, cell_type=cell_type, order=order)
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _slab_gmsh(
+    mesh_name: str | Path,
+    lx: float,
+    ly: float,
+    lz: float,
+    dx: float,
+    verbose: bool,
+    order: int,
+) -> Path:
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)
@@ -101,7 +134,6 @@ def slab(
     return path
 
 
-@utils.gmsh_session
 def slab_in_bath(
     mesh_name: str | Path = "",
     lx: float = 1.0,
@@ -115,6 +147,9 @@ def slab_in_bath(
     order: int = 1,
 ):
     """Create slab inside a bath
+
+    .. deprecated:: 2.0
+        ``slab_in_bath`` is deprecated and will be removed.
 
     Parameters
     ----------
@@ -144,6 +179,38 @@ def slab_in_bath(
     Path
         Path to the mesh file
     """
+    warnings.warn(
+        "slab_in_bath is deprecated and will be removed", DeprecationWarning, stacklevel=2
+    )
+    return _slab_in_bath(
+        mesh_name=mesh_name,
+        lx=lx,
+        ly=ly,
+        lz=lz,
+        bx=bx,
+        by=by,
+        bz=bz,
+        dx=dx,
+        verbose=verbose,
+        order=order,
+    )
+
+
+@utils.gmsh_session
+def _slab_in_bath(
+    mesh_name: str | Path = "",
+    lx: float = 1.0,
+    ly: float = 0.01,
+    lz: float = 0.5,
+    bx: float = 0.0,
+    by: float = 0.0,
+    bz: float = 0.1,
+    dx: float = 0.001,
+    verbose: bool = False,
+    order: int = 1,
+):
+    """The gmsh part of :func:`slab_in_bath`."""
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)

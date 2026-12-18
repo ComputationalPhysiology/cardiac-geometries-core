@@ -10,6 +10,10 @@ You can install the package with pip
 ```
 python3 -m pip install cardiac-geometries-core
 ```
+This installs the numpy backend only, which needs no gmsh. To use gmsh as well (the default backend of the LV ellipsoids, the BiV, `backend="gmsh"`), install the `gmsh` extra
+```
+python3 -m pip install "cardiac-geometries-core[gmsh]"
+```
 or you can just run a container without any installation, i.e
 ```
 docker run --rm -w /home/shared -v $PWD:/home/shared -it ghcr.io/computationalphysiology/cardiac-geometries-core:latest
@@ -34,6 +38,23 @@ way to run it, and builds and checks the mesh.
   into your agent's skills directory (e.g. `~/.claude/skills/`).
 
 See the section "Using cardiac-geometries-core with an AI agent" below.
+
+## Hexahedral meshes and the backend
+Every 3D generator except `biv_ellipsoid` and `slab_in_bath` takes a `cell_type` (`"tetrahedron"`, the default, or `"hexahedron"`; `"quadrilateral"` or `"triangle"` for `lv_ellipsoid_2D`) and a `backend` (`"numpy"` or `"gmsh"`), with `--cell-type` (`tet` or `hex`) and `--backend` on the command line. For example, a structured hexahedral LV
+```
+geo lv-ellipsoid lv-hex.msh --cell-type hex
+```
+The numpy backend builds structured meshes without gmsh (orders 1 and 2). Asking for hexahedra selects it, and asking for hexahedra together with `backend="gmsh"` is an error. The backend each generator uses by default:
+
+| Generator | Default backend | Other |
+|---|---|---|
+| `slab` | numpy | gmsh with `backend="gmsh"` |
+| `cylinder`, `cylinder_elliptical`, `cylinder_racetrack`, `cylinder_D_shaped`, `cylinder_cut` | numpy | gmsh with `backend="gmsh"` |
+| `lv_ellipsoid`, `lv_ellipsoid_flat_base`, `prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`, `create_benchmark_geometry_land15` | gmsh | numpy with `backend="numpy"` (or `cell_type="hexahedron"`) |
+| `lv_ellipsoid_2D` | gmsh | numpy with `backend="numpy"` (or `cell_type="quadrilateral"`) |
+| `biv_ellipsoid` | gmsh | none |
+
+`slab_in_bath` is deprecated and will be removed.
 
 ## Higher order meshes
 All geometries can be created with elements of higher order, using the `--order` option on the command line or the `order` argument in python, e.g

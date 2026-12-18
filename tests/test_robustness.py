@@ -3,9 +3,10 @@
 import os
 import sys
 
-import gmsh
 import numpy as np
 import pytest
+
+gmsh = pytest.importorskip("gmsh")
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import utils
@@ -14,14 +15,14 @@ from cardiac_geometries_core import utils
 COARSE = {
     "lv_ellipsoid": {"psize_ref": 0.02},
     "lv_ellipsoid_2D": {},
-    "slab": {"dx": 3.0},
+    "slab": {"dx": 3.0, "backend": "gmsh"},
     "slab_in_bath": {"dx": 0.1},
     "biv_ellipsoid": {"char_length": 0.8},
-    "cylinder": {"verbose": False},
-    "cylinder_racetrack": {"verbose": False, "char_length": 5.0},
-    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0},
-    "cylinder_cut": {"verbose": False, "char_length": 8.0},
-    "cylinder_elliptical": {"verbose": False},
+    "cylinder": {"verbose": False, "backend": "gmsh"},
+    "cylinder_racetrack": {"verbose": False, "char_length": 5.0, "backend": "gmsh"},
+    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0, "backend": "gmsh"},
+    "cylinder_cut": {"verbose": False, "char_length": 8.0, "backend": "gmsh"},
+    "cylinder_elliptical": {"verbose": False, "backend": "gmsh"},
 }
 
 
@@ -55,6 +56,7 @@ def _read(path):
 NETGEN_WARNS = sorted(set(COARSE) - {"biv_ellipsoid"})
 
 
+@pytest.mark.filterwarnings("ignore:slab_in_bath is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("name", NETGEN_WARNS)
 def test_without_netgen_warns_and_meshes(name, tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "has_netgen", lambda: False)
@@ -84,7 +86,7 @@ def test_failed_call_finalizes_gmsh(tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(gmsh.model.mesh, "generate", fail)
         with pytest.raises(RuntimeError, match="meshing failed"):
-            cgc.slab(mesh_name=tmp_path / "failed.msh", dx=3.0)
+            cgc.slab(mesh_name=tmp_path / "failed.msh", dx=3.0, backend="gmsh")
     assert not gmsh.isInitialized()
     # lv_ellipsoid used to fail after a failed call, building into the half-built model
     path = cgc.lv_ellipsoid(mesh_name=tmp_path / "lv.msh", psize_ref=0.02)
@@ -100,7 +102,7 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         gmsh.model.occ.synchronize()
         models = gmsh.model.list()  # with gmsh's unnamed default model
 
-        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0)
+        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, backend="gmsh")
         cgc.lv_ellipsoid(mesh_name=tmp_path / "lv.msh", psize_ref=0.02)
         assert gmsh.isInitialized()
         assert gmsh.model.list() == models
@@ -114,7 +116,7 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         with monkeypatch.context() as m:
             m.setattr(gmsh.model.mesh, "generate", fail)
             with pytest.raises(RuntimeError, match="meshing failed"):
-                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False)
+                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False, backend="gmsh")
         assert gmsh.model.list() == models
         assert gmsh.model.getEntities(3) == [(3, 1)]
     finally:
@@ -132,7 +134,7 @@ def test_caller_model_with_the_same_name_is_kept(tmp_path):
         gmsh.model.occ.synchronize()
         models = gmsh.model.list()
 
-        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0)
+        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, backend="gmsh")
         assert gmsh.model.list() == models
         assert gmsh.model.getCurrent() == "Slab"
         assert gmsh.model.getEntities(3) == [(3, 1)]
@@ -143,7 +145,7 @@ def test_caller_model_with_the_same_name_is_kept(tmp_path):
 
 def test_caller_options_are_kept_and_not_used(tmp_path):
     """The generator neither changes the caller's options nor uses them."""
-    standalone = _read(cgc.slab(mesh_name=tmp_path / "standalone.msh", dx=3.0))
+    standalone = _read(cgc.slab(mesh_name=tmp_path / "standalone.msh", dx=3.0, backend="gmsh"))
 
     gmsh.initialize()
     try:
@@ -162,7 +164,7 @@ def test_caller_options_are_kept_and_not_used(tmp_path):
         ]
         before = {name: gmsh.option.getNumber(name) for name in names}
 
-        path = cgc.slab(mesh_name=tmp_path / "nested.msh", dx=3.0, verbose=False)
+        path = cgc.slab(mesh_name=tmp_path / "nested.msh", dx=3.0, verbose=False, backend="gmsh")
         assert {name: gmsh.option.getNumber(name) for name in names} == before
     finally:
         gmsh.finalize()

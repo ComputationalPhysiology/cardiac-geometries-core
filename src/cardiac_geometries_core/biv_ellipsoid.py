@@ -1,5 +1,4 @@
 import logging
-import gmsh
 
 from pathlib import Path
 
@@ -10,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 def _points_on_surface(tag: int) -> list[tuple[float, float, float]]:
     """Points inside a surface (inside its trimming curves), on a grid in its parametric space."""
+    gmsh = utils.require_gmsh()
     lower, upper = gmsh.model.getParametrizationBounds(2, tag)
     for n in (5, 15, 45):
         points = []
@@ -126,6 +126,7 @@ def biv_ellipsoid(
     RuntimeError
         If mesh generation fails.
     """
+    gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
         gmsh.option.setNumber("General.Verbosity", 0)

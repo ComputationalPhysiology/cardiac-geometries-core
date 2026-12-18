@@ -7,9 +7,114 @@ import typing
 import warnings
 from pathlib import Path
 
-import gmsh
-
 T = typing.TypeVar("T")
+
+
+def gmsh_missing_message(alternative: typing.Optional[str] = None) -> str:
+    """The message for a missing gmsh: how to install it, and ``alternative`` (how to ask for
+    the numpy backend, e.g. 'backend="numpy"') when the numpy backend can make the mesh too."""
+    message = (
+        "This needs gmsh, which is not installed. "
+        'Install it with: pip install "cardiac-geometries-core[gmsh]"'
+    )
+    if alternative is not None:
+        message += f", or use {alternative} (structured meshes, no gmsh needed)"
+    return message
+
+
+class GmshNotInstalledError(ImportError):
+    """gmsh is needed but not installed.
+
+    ``numpy_alternative`` says whether the numpy backend could make the mesh instead; the message
+    then suggests ``backend="numpy"`` (the command line suggests ``--backend numpy``)."""
+
+    def __init__(self, numpy_alternative: bool = False):
+        self.numpy_alternative = numpy_alternative
+        super().__init__(
+            gmsh_missing_message('backend="numpy"' if numpy_alternative else None), name="gmsh"
+        )
+
+
+def require_gmsh(numpy_alternative: bool = False) -> types.ModuleType:
+    """Return the gmsh module, or raise a :class:`GmshNotInstalledError` saying how to install
+    it, and, if ``numpy_alternative``, that ``backend="numpy"`` needs no gmsh."""
+    try:
+        import gmsh
+    except ImportError as e:
+        raise GmshNotInstalledError(numpy_alternative) from e
+    return gmsh
+
+
+BACKENDS = ("numpy", "gmsh")
+_CELL_TYPES = {
+    3: {"tetrahedron": "tetrahedron", "hexahedron": "hexahedron"},
+    2: {
+        "tetrahedron": "triangle",
+        "triangle": "triangle",
+        "hexahedron": "quadrilateral",
+        "quadrilateral": "quadrilateral",
+    },
+}
+
+
+def resolve_backend(
+    cell_type: str,
+    backend: typing.Optional[str],
+    default: str,
+    tdim: int,
+    order: int = 1,
+) -> typing.Tuple[str, str]:
+    """Check a generator's ``cell_type`` and ``backend`` arguments and fill in the default backend.
+
+    Parameters
+    ----------
+    cell_type : str
+        "tetrahedron" or "hexahedron". In 2D (``tdim=2``) also "triangle" or "quadrilateral";
+        the 3D names mean their 2D counterparts.
+    backend : str, optional
+        "numpy" or "gmsh"; None means ``default``.
+    default : str
+        The backend to use when ``backend`` is None, except for hexahedra (quadrilaterals),
+        which always use "numpy" then.
+    tdim : int
+        Dimension of the mesh, 2 or 3.
+    order : int, optional
+        Order of the mesh elements. The numpy backend makes orders 1 and 2 only.
+
+    Returns
+    -------
+    tuple
+        The cell type for ``tdim`` ("tetrahedron" / "hexahedron", or "triangle" /
+        "quadrilateral") and the backend ("numpy" or "gmsh").
+
+    Raises
+    ------
+    ValueError
+        On any other value (the message lists the allowed ones), on hexahedra
+        (quadrilaterals) with gmsh, and on an order other than 1 or 2 with numpy.
+    GmshNotInstalledError
+        When the backend is gmsh and gmsh is not installed (an ImportError).
+    """
+    cell_types = _CELL_TYPES[tdim]
+    if cell_type not in cell_types:
+        raise ValueError(f"cell_type must be one of {sorted(cell_types)}, got {cell_type!r}")
+    resolved = cell_types[cell_type]
+    if backend is None:  # only numpy makes hexahedra (quadrilaterals)
+        backend = "numpy" if resolved in ("hexahedron", "quadrilateral") else default
+    if backend not in BACKENDS:
+        raise ValueError(f"backend must be one of {list(BACKENDS)}, got {backend!r}")
+    if backend == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
+        raise ValueError(
+            f"cell_type={cell_type!r} needs backend='numpy': gmsh makes only simplices here"
+        )
+    if backend == "numpy" and order not in (1, 2):
+        raise ValueError(
+            f"The numpy backend makes elements of order 1 or 2, got order={order}; "
+            "backend='gmsh' supports higher orders"
+        )
+    if backend == "gmsh":  # fail here, where we know the numpy backend is an alternative
+        require_gmsh(numpy_alternative=order in (1, 2))
+    return resolved, backend
 
 
 def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
@@ -25,6 +130,7 @@ def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
+        gmsh = require_gmsh()
         if not gmsh.isInitialized():
             gmsh.initialize()
             try:
@@ -60,6 +166,7 @@ def _save_options(path: Path) -> _SavedOptions:
     of the session itself (terminal output, what to do on errors) are kept, as
     gmsh.initialize sets them.
     """
+    gmsh = require_gmsh()
     verbosity = gmsh.option.getNumber("General.Verbosity")
     terminal = gmsh.option.getNumber("General.Terminal")
     abort_on_error = gmsh.option.getNumber("General.AbortOnError")
@@ -71,6 +178,7 @@ def _save_options(path: Path) -> _SavedOptions:
 
 
 def _restore_options(saved: _SavedOptions) -> None:
+    gmsh = require_gmsh()
     gmsh.option.restoreDefaults()
     gmsh.option.setNumber("General.Verbosity", 0)  # don't log reading the file
     gmsh.merge(saved.path.as_posix())
@@ -84,6 +192,7 @@ def _remove_new_models(models: list[str], current: str) -> None:
     allows several models with the same name, so the new models are found by
     their number, not their name.
     """
+    gmsh = require_gmsh()
     while len(gmsh.model.list()) > len(models):
         gmsh.model.remove()
     # remove() makes the last model current. With a unique name, setCurrent finds
@@ -94,6 +203,7 @@ def _remove_new_models(models: list[str], current: str) -> None:
 
 def has_netgen() -> bool:
     """Whether the running gmsh is built with the Netgen optimizer (gmsh must be initialized)."""
+    gmsh = require_gmsh()
     return "Netgen" in gmsh.option.getString("General.BuildOptions").split()
 
 
@@ -120,6 +230,7 @@ def _warn_no_netgen() -> None:
 
 def enable_netgen_optimizer() -> None:
     """Turn on gmsh's Netgen optimization after 3D meshing, or warn if gmsh has no Netgen."""
+    gmsh = require_gmsh()
     if has_netgen():
         gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
     else:
@@ -128,6 +239,7 @@ def enable_netgen_optimizer() -> None:
 
 def optimize_netgen() -> None:
     """Optimize the current mesh with Netgen, or warn if gmsh has no Netgen."""
+    gmsh = require_gmsh()
     if has_netgen():
         gmsh.model.mesh.optimize("Netgen")
     else:
@@ -153,6 +265,7 @@ def set_order(order: int) -> None:
     order : int
         Order of the mesh elements
     """
+    gmsh = require_gmsh()
     if order < 1:
         raise ValueError(f"The order of the mesh must be at least 1, got {order}")
     if order == 1:

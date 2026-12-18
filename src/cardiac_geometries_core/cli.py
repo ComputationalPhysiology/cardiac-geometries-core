@@ -1,6 +1,8 @@
+import functools
 import math
 import typing
 import logging
+import warnings
 from importlib.metadata import metadata
 from pathlib import Path
 
@@ -11,6 +13,55 @@ meta = metadata("cardiac-geometries-core")
 __version__ = meta["Version"]
 __author__ = meta["Author-email"]
 __license__ = meta["License"]
+
+
+# The options every generator command that picks a cell type and a backend shares.
+# Use them as decorators, and pass `cell_type` and `backend` on to the generator.
+# On the command line the cell type is short (tet or hex); the generator gets the full name.
+CLI_CELL_TYPES = {"tet": "tetrahedron", "hex": "hexahedron"}
+cell_type_option = click.option(
+    "--cell-type",
+    default="tet",
+    type=click.Choice(list(CLI_CELL_TYPES)),
+    callback=lambda ctx, param, value: CLI_CELL_TYPES[value],
+    help=(
+        "Cell type of the mesh: tet (tetrahedra) or hex (hexahedra). Hexahedra need the numpy "
+        "backend. For the 2D command (lv-ellipsoid-2d), tet gives triangles and hex gives "
+        "quadrilaterals."
+    ),
+    show_default=True,
+)
+backend_option = click.option(
+    "--backend",
+    default=None,
+    type=click.Choice(["numpy", "gmsh"]),
+    help=(
+        "Which backend to use: numpy (structured, no gmsh needed) or gmsh. "
+        "Default: numpy for the slab and the cylinders, gmsh for the LV; numpy whenever "
+        "--cell-type is hex."
+    ),
+)
+
+
+def clean_errors(func):
+    """Show a ValueError from the generator (a bad cell type, backend or order) as a usage
+    error, and a missing gmsh as an error saying how to install it (and, where the numpy backend
+    can make the mesh, to pass --backend numpy), not a traceback. Apply it directly above the
+    command's `def`, below the options."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        from .utils import GmshNotInstalledError, gmsh_missing_message
+
+        try:
+            return func(*args, **kwargs)
+        except ValueError as e:
+            raise click.UsageError(str(e)) from e
+        except GmshNotInstalledError as e:
+            alternative = "--backend numpy" if e.numpy_alternative else None
+            raise click.ClickException(gmsh_missing_message(alternative)) from e
+
+    return wrapper
 
 
 @click.group()
@@ -109,9 +160,12 @@ def app():
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def lv_ellipsoid(
     outname: Path,
     r_short_endo: float = 7.0,
@@ -125,6 +179,8 @@ def lv_ellipsoid(
     mu_base_epi: float = -math.acos(5 / 20),
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .lv_ellipsoid import lv_ellipsoid
 
@@ -144,6 +200,8 @@ def lv_ellipsoid(
         psize_ref=psize_ref,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -233,9 +291,12 @@ def lv_ellipsoid(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def lv_ellipsoid_2D(
     outname: Path,
     r_short_endo: float = 7.0,
@@ -249,6 +310,8 @@ def lv_ellipsoid_2D(
     mu_base_epi: float = -math.acos(5 / 20),
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .lv_ellipsoid import lv_ellipsoid_2D
 
@@ -268,6 +331,8 @@ def lv_ellipsoid_2D(
         psize_ref=psize_ref,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -380,6 +445,7 @@ def lv_ellipsoid_2D(
     help="Order of the mesh elements",
     show_default=True,
 )
+@clean_errors
 def biv_ellipsoid(
     outname: Path,
     char_length: float = 0.4,  # cm
@@ -471,9 +537,12 @@ def biv_ellipsoid(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def slab(
     outname: Path,
     lx: float = 20.0,
@@ -482,6 +551,8 @@ def slab(
     dx: float = 1.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .slab import slab
 
@@ -496,6 +567,8 @@ def slab(
         dx=dx,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -567,6 +640,7 @@ def slab(
     help="Order of the mesh elements",
     show_default=True,
 )
+@clean_errors
 def slab_in_bath(
     outname: Path,
     lx: float = 1.0,
@@ -583,19 +657,23 @@ def slab_in_bath(
 
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(level=level, format="%(levelname)s: %(message)s")
+    # Python hides DeprecationWarning raised outside __main__, so say it on the console too.
+    click.echo("slab_in_bath is deprecated and will be removed", err=True)
 
-    slab_in_bath(
-        mesh_name=outname,
-        lx=lx,
-        ly=ly,
-        lz=lz,
-        bx=bx,
-        by=by,
-        bz=bz,
-        dx=dx,
-        verbose=verbose,
-        order=order,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # said above
+        slab_in_bath(
+            mesh_name=outname,
+            lx=lx,
+            ly=ly,
+            lz=lz,
+            bx=bx,
+            by=by,
+            bz=bz,
+            dx=dx,
+            verbose=verbose,
+            order=order,
+        )
 
 
 @click.command(help="Create a cylinder geometry")
@@ -662,9 +740,12 @@ def slab_in_bath(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def cylinder(
     outname: Path,
     ri: float = 10.0,
@@ -675,6 +756,8 @@ def cylinder(
     char_length: float = 5.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder
 
@@ -691,6 +774,8 @@ def cylinder(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -766,9 +851,12 @@ def cylinder(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def cylinder_racetrack(
     outname: Path,
     ri: float = 13.0,
@@ -779,6 +867,8 @@ def cylinder_racetrack(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_racetrack
 
@@ -795,6 +885,8 @@ def cylinder_racetrack(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -884,9 +976,12 @@ def cylinder_racetrack(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def cylinder_D_shaped(
     outname: Path,
     ri: float = 10.0,
@@ -899,6 +994,8 @@ def cylinder_D_shaped(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_D_shaped
 
@@ -917,6 +1014,8 @@ def cylinder_D_shaped(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -1020,9 +1119,12 @@ def cylinder_D_shaped(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def cylinder_cut(
     outname: Path,
     ri: float = 13.0,
@@ -1037,6 +1139,8 @@ def cylinder_cut(
     mode: typing.Literal["racetrack", "d_shaped"] = "racetrack",
     fillet_radius: float | None = None,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_cut
 
@@ -1057,6 +1161,8 @@ def cylinder_cut(
         mode=mode,
         fillet_radius=fillet_radius,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
@@ -1138,9 +1244,12 @@ def cylinder_cut(
     "--order",
     default=1,
     type=int,
-    help="Order of the mesh elements",
+    help="Order of the mesh elements (the numpy backend supports 1 and 2, gmsh also higher)",
     show_default=True,
 )
+@cell_type_option
+@backend_option
+@clean_errors
 def cylinder_elliptical(
     outname: Path,
     rix: float = 15.0,
@@ -1153,6 +1262,8 @@ def cylinder_elliptical(
     char_length: float = 10.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_elliptical
 
@@ -1171,6 +1282,8 @@ def cylinder_elliptical(
         char_length=char_length,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        backend=backend,
     )
 
 
