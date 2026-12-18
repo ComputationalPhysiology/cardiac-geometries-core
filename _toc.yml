@@ -1,2 +1,8 @@
 format: jb-book
 root: README
+parts:
+  - caption: Geometry gallery
+    chapters:
+      - file: docs/gallery/index
+        sections:
+          - file: docs/gallery/slab
