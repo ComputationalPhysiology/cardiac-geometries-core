@@ -1,5 +1,6 @@
 """Gmsh-free structured meshes."""
 
+from .blocks import Block, assemble
 from .cylinder import (
     cylinder,
     cylinder_cut,
@@ -7,7 +8,6 @@ from .cylinder import (
     cylinder_elliptical,
     cylinder_racetrack,
 )
-from .blocks import Block, assemble
 from .lv import lv_ellipsoid
 from .lv2d import lv_ellipsoid_2D
 from .mesh import CellType, Mesh, PhysicalGroup
