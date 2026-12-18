@@ -21,7 +21,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          apt-get update && apt-get install -y libosmesa6 libgl1
+          apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libosmesa6 libgl1
           python3 -m pip install ".[docs]"
 
       - name: Build docs
