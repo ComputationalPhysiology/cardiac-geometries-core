@@ -6,3 +6,4 @@ parts:
       - file: docs/gallery/index
         sections:
           - file: docs/gallery/slab
+          - file: docs/gallery/cylinders

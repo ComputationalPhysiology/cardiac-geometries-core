@@ -18,3 +18,4 @@ meshes without gmsh. The BiV ellipsoid only exists as gmsh tetrahedra.
 The meshes here are deliberately coarse, so the pages stay light.
 
 - [Slab](slab.py)
+- [Cylinders](cylinders.py)

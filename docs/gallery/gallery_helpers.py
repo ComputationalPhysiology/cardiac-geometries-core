@@ -164,7 +164,7 @@ def show_row(
         if tdim == 2:
             plotter.view_xy()
         if col == len(cases) - 1:
-            plotter.add_legend(bcolor="white", face="rectangle", size=(0.2, 0.2), loc="lower right")
+            plotter.add_legend(bcolor="white", face="rectangle", size=(0.3, 0.3), loc="lower right")
     plotter.link_views()
     display(_embed(plotter, height=360))
 
