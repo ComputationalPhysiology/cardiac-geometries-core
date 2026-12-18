@@ -9,3 +9,4 @@ parts:
           - file: docs/gallery/cylinders
           - file: docs/gallery/lv_ellipsoid
           - file: docs/gallery/lv_ellipsoid_2d
+          - file: docs/gallery/biv_ellipsoid
