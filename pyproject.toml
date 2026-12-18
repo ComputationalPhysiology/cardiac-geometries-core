@@ -39,7 +39,10 @@ pypi = [
     "build",
 ]
 docs = [
-    "jupyter-book<2.0"
+    "jupyter-book<2.0",
+    "jupytext",
+    "meshio",
+    "pyvista[jupyter]",
 ]
 test = [
     "gmsh",

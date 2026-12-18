@@ -42,4 +42,4 @@ sphinx:
   - 'sphinx.ext.napoleon'
   - 'sphinx.ext.viewcode'
 
-exclude_patterns: [".pytest_cache/*", ".github/*"]
+exclude_patterns: [".pytest_cache/*", ".github/*", ".venv/**", "venv/**", "sandbox/**", "third_party/**", "build/**", "dist/**", "htmlcov/**", "plugins/**", "tests/**", "src/**", "*.py", ".superpowers/**", "docs/superpowers/**"]
