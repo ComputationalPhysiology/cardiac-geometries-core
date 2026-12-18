@@ -15,14 +15,14 @@ from cardiac_geometries_core import utils
 COARSE = {
     "lv_ellipsoid": {"psize_ref": 0.02},
     "lv_ellipsoid_2D": {},
-    "slab": {"dx": 3.0, "backend": "gmsh"},
+    "slab": {"dx": 3.0, "mesh_backend": "gmsh"},
     "slab_in_bath": {"dx": 0.1},
     "biv_ellipsoid": {"char_length": 0.8},
-    "cylinder": {"verbose": False, "backend": "gmsh"},
-    "cylinder_racetrack": {"verbose": False, "char_length": 5.0, "backend": "gmsh"},
-    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0, "backend": "gmsh"},
-    "cylinder_cut": {"verbose": False, "char_length": 8.0, "backend": "gmsh"},
-    "cylinder_elliptical": {"verbose": False, "backend": "gmsh"},
+    "cylinder": {"verbose": False, "mesh_backend": "gmsh"},
+    "cylinder_racetrack": {"verbose": False, "char_length": 5.0, "mesh_backend": "gmsh"},
+    "cylinder_D_shaped": {"verbose": False, "char_length": 5.0, "mesh_backend": "gmsh"},
+    "cylinder_cut": {"verbose": False, "char_length": 8.0, "mesh_backend": "gmsh"},
+    "cylinder_elliptical": {"verbose": False, "mesh_backend": "gmsh"},
 }
 
 
@@ -86,7 +86,7 @@ def test_failed_call_finalizes_gmsh(tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(gmsh.model.mesh, "generate", fail)
         with pytest.raises(RuntimeError, match="meshing failed"):
-            cgc.slab(mesh_name=tmp_path / "failed.msh", dx=3.0, backend="gmsh")
+            cgc.slab(mesh_name=tmp_path / "failed.msh", dx=3.0, mesh_backend="gmsh")
     assert not gmsh.isInitialized()
     # lv_ellipsoid used to fail after a failed call, building into the half-built model
     path = cgc.lv_ellipsoid(mesh_name=tmp_path / "lv.msh", psize_ref=0.02)
@@ -102,7 +102,7 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         gmsh.model.occ.synchronize()
         models = gmsh.model.list()  # with gmsh's unnamed default model
 
-        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, backend="gmsh")
+        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, mesh_backend="gmsh")
         cgc.lv_ellipsoid(mesh_name=tmp_path / "lv.msh", psize_ref=0.02)
         assert gmsh.isInitialized()
         assert gmsh.model.list() == models
@@ -116,7 +116,7 @@ def test_keeps_the_callers_gmsh_session(tmp_path, monkeypatch):
         with monkeypatch.context() as m:
             m.setattr(gmsh.model.mesh, "generate", fail)
             with pytest.raises(RuntimeError, match="meshing failed"):
-                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False, backend="gmsh")
+                cgc.cylinder(mesh_name=tmp_path / "failed.msh", verbose=False, mesh_backend="gmsh")
         assert gmsh.model.list() == models
         assert gmsh.model.getEntities(3) == [(3, 1)]
     finally:
@@ -134,7 +134,7 @@ def test_caller_model_with_the_same_name_is_kept(tmp_path):
         gmsh.model.occ.synchronize()
         models = gmsh.model.list()
 
-        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, backend="gmsh")
+        cgc.slab(mesh_name=tmp_path / "slab.msh", dx=3.0, mesh_backend="gmsh")
         assert gmsh.model.list() == models
         assert gmsh.model.getCurrent() == "Slab"
         assert gmsh.model.getEntities(3) == [(3, 1)]
@@ -145,7 +145,7 @@ def test_caller_model_with_the_same_name_is_kept(tmp_path):
 
 def test_caller_options_are_kept_and_not_used(tmp_path):
     """The generator neither changes the caller's options nor uses them."""
-    standalone = _read(cgc.slab(mesh_name=tmp_path / "standalone.msh", dx=3.0, backend="gmsh"))
+    standalone = _read(cgc.slab(mesh_name=tmp_path / "standalone.msh", dx=3.0, mesh_backend="gmsh"))
 
     gmsh.initialize()
     try:
@@ -164,7 +164,9 @@ def test_caller_options_are_kept_and_not_used(tmp_path):
         ]
         before = {name: gmsh.option.getNumber(name) for name in names}
 
-        path = cgc.slab(mesh_name=tmp_path / "nested.msh", dx=3.0, verbose=False, backend="gmsh")
+        path = cgc.slab(
+            mesh_name=tmp_path / "nested.msh", dx=3.0, verbose=False, mesh_backend="gmsh"
+        )
         assert {name: gmsh.option.getNumber(name) for name in names} == before
     finally:
         gmsh.finalize()

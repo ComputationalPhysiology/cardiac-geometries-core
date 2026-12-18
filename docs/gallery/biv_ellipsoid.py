@@ -5,7 +5,7 @@
 # RV, the outer wall EPI and the base BASE. The long axis is along z and the defaults are in
 # centimetres.
 #
-# The BiV is made with gmsh only, as tetrahedra: it has no `cell_type` or `backend` argument.
+# The BiV is made with gmsh only, as tetrahedra: it has no `cell_type` or `mesh_backend` argument.
 
 # + tags=["remove-cell"]
 import cardiac_geometries_core as cgc

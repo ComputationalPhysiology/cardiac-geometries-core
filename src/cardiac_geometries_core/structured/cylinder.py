@@ -305,7 +305,7 @@ def _guarded_cylinder(
     def poor(what: str) -> ValueError:
         return ValueError(
             f"The numpy backend can't mesh this cylinder well ({parameters}): {what}. "
-            f'What tends to help: {hints}. backend="gmsh" can mesh this shape.'
+            f'What tends to help: {hints}. mesh_backend="gmsh" can mesh this shape.'
         )
 
     if cell_type not in ("tetrahedron", "hexahedron"):
@@ -452,7 +452,7 @@ def cylinder_cut(
             raise ValueError(
                 f"The {side} fillet ({fillet:g}) must be less than {side}_flat_face_distance "
                 f"({flat:g}) for the numpy backend, or it reaches past the y-axis "
-                f'({fillet_text}); pass a smaller fillet_radius, or use backend="gmsh"'
+                f'({fillet_text}); pass a smaller fillet_radius, or use mesh_backend="gmsh"'
             )
     flats = (
         f"outer_flat_face_distance={outer_flat_face_distance}"

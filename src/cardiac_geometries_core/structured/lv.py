@@ -156,7 +156,7 @@ def _check_open_apex(endo: Surface, epi: Surface) -> None:
                 f"mu_apex_{layer} = {surface.mu_apex} leaves an open apex too narrow for the "
                 f"numpy backend: its radius is {ratio:.2g} times the base's (at least "
                 f"{OPEN_APEX_FLOOR:g}). Put the apex on the axis (sin(mu_apex) = 0), open it "
-                'wider, or use backend="gmsh"'
+                'wider, or use mesh_backend="gmsh"'
             )
 
 
@@ -190,7 +190,7 @@ def lv_blocks(
         raise NotImplementedError(
             "The numpy backend needs both apexes on the axis or both off it, got "
             f"mu_apex_endo = {endo.mu_apex} and mu_apex_epi = {epi.mu_apex}; "
-            'backend="gmsh" handles a mixed apex'
+            'mesh_backend="gmsh" handles a mixed apex'
         )
     closed = on_axis[0]
     if not closed:

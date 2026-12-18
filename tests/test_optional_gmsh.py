@@ -31,7 +31,7 @@ def test_gmsh_path_without_gmsh_raises():
     assert res.returncode != 0
     assert "GmshNotInstalledError" in res.stderr
     assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
-    assert "backend" not in res.stderr
+    assert "mesh_backend" not in res.stderr
 
 
 def test_gmsh_backend_without_gmsh_suggests_numpy():
@@ -39,7 +39,7 @@ def test_gmsh_backend_without_gmsh_suggests_numpy():
     res = run("import cardiac_geometries_core as cgc; cgc.lv_ellipsoid('x.msh')")
     assert res.returncode != 0
     assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
-    assert 'or use backend="numpy"' in res.stderr
+    assert 'or use mesh_backend="numpy"' in res.stderr
 
 
 def test_gmsh_backend_without_gmsh_order_3_does_not_suggest_numpy():
@@ -47,7 +47,7 @@ def test_gmsh_backend_without_gmsh_order_3_does_not_suggest_numpy():
     res = run("import cardiac_geometries_core as cgc; cgc.lv_ellipsoid('x.msh', order=3)")
     assert res.returncode != 0
     assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
-    assert 'backend="numpy"' not in res.stderr
+    assert 'mesh_backend="numpy"' not in res.stderr
 
 
 def test_gmsh_not_installed_error_is_an_import_error():
@@ -100,7 +100,7 @@ def test_cli_gmsh_command_without_gmsh_is_a_clean_error(tmp_path):
     text = error_text(res.stderr)
     assert "This needs gmsh, which is not installed" in text
     assert 'pip install "cardiac-geometries-core[gmsh]"' in text
-    assert "or use --backend numpy" in text  # the CLI spelling, not backend="numpy"
+    assert "or use --mesh-backend numpy" in text  # the CLI spelling, not mesh_backend="numpy"
 
 
 def test_cli_gmsh_only_command_without_gmsh_is_a_clean_error(tmp_path):
@@ -109,7 +109,7 @@ def test_cli_gmsh_only_command_without_gmsh_is_a_clean_error(tmp_path):
     assert "Traceback" not in res.stderr
     text = error_text(res.stderr)
     assert 'pip install "cardiac-geometries-core[gmsh]"' in text
-    assert "--backend" not in text  # the BiV has no numpy backend
+    assert "--mesh-backend" not in text  # the BiV has no numpy backend
 
 
 def test_slab_in_bath_warns_before_needing_gmsh():

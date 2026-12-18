@@ -16,7 +16,7 @@ __license__ = meta["License"]
 
 
 # The options every generator command that picks a cell type and a backend shares.
-# Use them as decorators, and pass `cell_type` and `backend` on to the generator.
+# Use them as decorators, and pass `cell_type` and `mesh_backend` on to the generator.
 # On the command line the cell type is short (tet or hex); the generator gets the full name.
 CLI_CELL_TYPES = {"tet": "tetrahedron", "hex": "hexahedron"}
 cell_type_option = click.option(
@@ -31,8 +31,8 @@ cell_type_option = click.option(
     ),
     show_default=True,
 )
-backend_option = click.option(
-    "--backend",
+mesh_backend_option = click.option(
+    "--mesh-backend",
     default=None,
     type=click.Choice(["numpy", "gmsh"]),
     help=(
@@ -44,9 +44,9 @@ backend_option = click.option(
 
 
 def clean_errors(func):
-    """Show a ValueError from the generator (a bad cell type, backend or order) as a usage
+    """Show a ValueError from the generator (a bad cell type, mesh_backend or order) as a usage
     error, and a missing gmsh as an error saying how to install it (and, where the numpy backend
-    can make the mesh, to pass --backend numpy), not a traceback. Apply it directly above the
+    can make the mesh, to pass --mesh-backend numpy), not a traceback. Apply it directly above the
     command's `def`, below the options."""
 
     @functools.wraps(func)
@@ -58,7 +58,7 @@ def clean_errors(func):
         except ValueError as e:
             raise click.UsageError(str(e)) from e
         except GmshNotInstalledError as e:
-            alternative = "--backend numpy" if e.numpy_alternative else None
+            alternative = "--mesh-backend numpy" if e.numpy_alternative else None
             raise click.ClickException(gmsh_missing_message(alternative)) from e
 
     return wrapper
@@ -164,7 +164,7 @@ def app():
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def lv_ellipsoid(
     outname: Path,
@@ -180,7 +180,7 @@ def lv_ellipsoid(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .lv_ellipsoid import lv_ellipsoid
 
@@ -201,7 +201,7 @@ def lv_ellipsoid(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -295,7 +295,7 @@ def lv_ellipsoid(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def lv_ellipsoid_2D(
     outname: Path,
@@ -311,7 +311,7 @@ def lv_ellipsoid_2D(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .lv_ellipsoid import lv_ellipsoid_2D
 
@@ -332,7 +332,7 @@ def lv_ellipsoid_2D(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -541,7 +541,7 @@ def biv_ellipsoid(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def slab(
     outname: Path,
@@ -552,7 +552,7 @@ def slab(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .slab import slab
 
@@ -568,7 +568,7 @@ def slab(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -744,7 +744,7 @@ def slab_in_bath(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def cylinder(
     outname: Path,
@@ -757,7 +757,7 @@ def cylinder(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder
 
@@ -775,7 +775,7 @@ def cylinder(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -855,7 +855,7 @@ def cylinder(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def cylinder_racetrack(
     outname: Path,
@@ -868,7 +868,7 @@ def cylinder_racetrack(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_racetrack
 
@@ -886,7 +886,7 @@ def cylinder_racetrack(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -980,7 +980,7 @@ def cylinder_racetrack(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def cylinder_D_shaped(
     outname: Path,
@@ -995,7 +995,7 @@ def cylinder_D_shaped(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_D_shaped
 
@@ -1015,7 +1015,7 @@ def cylinder_D_shaped(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -1123,7 +1123,7 @@ def cylinder_D_shaped(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def cylinder_cut(
     outname: Path,
@@ -1140,7 +1140,7 @@ def cylinder_cut(
     fillet_radius: float | None = None,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_cut
 
@@ -1162,7 +1162,7 @@ def cylinder_cut(
         fillet_radius=fillet_radius,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
@@ -1248,7 +1248,7 @@ def cylinder_cut(
     show_default=True,
 )
 @cell_type_option
-@backend_option
+@mesh_backend_option
 @clean_errors
 def cylinder_elliptical(
     outname: Path,
@@ -1263,7 +1263,7 @@ def cylinder_elliptical(
     verbose: bool = False,
     order: int = 1,
     cell_type: str = "tetrahedron",
-    backend: typing.Optional[str] = None,
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .cylinder import cylinder_elliptical
 
@@ -1283,7 +1283,7 @@ def cylinder_elliptical(
         verbose=verbose,
         order=order,
         cell_type=cell_type,
-        backend=backend,
+        mesh_backend=mesh_backend,
     )
 
 
