@@ -20,7 +20,7 @@ def build_mesh(
     """Assemble ``blocks`` (see :func:`~.blocks.assemble`) and, for ``cell_type`` "tetrahedron"
     (2D: "triangle"), split the hexahedra (quadrilaterals) into simplices.
 
-    Every shape function calls this with the cell type that ``utils.resolve_backend`` returned.
+    Every shape function calls this with the cell type that ``utils.resolve_mesh_backend`` returned.
     """
     if cell_type not in TDIM:
         raise ValueError(f"Unknown cell type {cell_type!r}")

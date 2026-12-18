@@ -2,9 +2,9 @@
 
 The package itself is pure Python (dependencies: numpy, rich-click). Since 2.0 gmsh is an optional
 extra: the numpy backend, the default for the slab and the cylinders and the only one that makes
-hexahedra, needs no gmsh. The LV ellipsoids' default backend, the BiV and `backend="gmsh"` need it,
+hexahedra, needs no gmsh. The LV ellipsoids' default backend, the BiV and `mesh_backend="gmsh"` need it,
 and without it they raise `GmshNotInstalledError` (an `ImportError`) that says how to install it,
-and, where the numpy backend can make the mesh, to pass `backend="numpy"` (`--backend numpy` on the
+and, where the numpy backend can make the mesh, to pass `mesh_backend="numpy"` (`--mesh-backend numpy` on the
 command line) instead. What can go wrong is gmsh: which build you get, and whether it has the
 features the package uses. Ask before installing anything.
 
@@ -63,7 +63,7 @@ dolfinx container uses that gmsh.
   `Netgen` in `General.BuildOptions`; Debian's `python3-gmsh` leaves it out.
 - A gmsh built without OpenCASCADE cannot make the slabs, the BiV or the cylinders with gmsh (they
   use gmsh's OpenCASCADE kernel; `slab`, `cylinder` and `cylinder_elliptical` need no gmsh with
-  their default `backend="numpy"`); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
+  their default `mesh_backend="numpy"`); the LV ellipsoids use only gmsh's built-in kernel. Debian and Ubuntu
   packages and other distributions' builds vary in which features they include: check
   `General.BuildOptions`.
 - A gmsh with a graphical interface needs X11 and OpenGL libraries at run time even when no window

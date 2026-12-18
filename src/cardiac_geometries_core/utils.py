@@ -12,7 +12,7 @@ T = typing.TypeVar("T")
 
 def gmsh_missing_message(alternative: typing.Optional[str] = None) -> str:
     """The message for a missing gmsh: how to install it, and ``alternative`` (how to ask for
-    the numpy backend, e.g. 'backend="numpy"') when the numpy backend can make the mesh too."""
+    the numpy backend, e.g. 'mesh_backend="numpy"') when the numpy backend can make the mesh too."""
     message = (
         "This needs gmsh, which is not installed. "
         'Install it with: pip install "cardiac-geometries-core[gmsh]"'
@@ -26,18 +26,18 @@ class GmshNotInstalledError(ImportError):
     """gmsh is needed but not installed.
 
     ``numpy_alternative`` says whether the numpy backend could make the mesh instead; the message
-    then suggests ``backend="numpy"`` (the command line suggests ``--backend numpy``)."""
+    then suggests ``mesh_backend="numpy"`` (the command line suggests ``--mesh-backend numpy``)."""
 
     def __init__(self, numpy_alternative: bool = False):
         self.numpy_alternative = numpy_alternative
         super().__init__(
-            gmsh_missing_message('backend="numpy"' if numpy_alternative else None), name="gmsh"
+            gmsh_missing_message('mesh_backend="numpy"' if numpy_alternative else None), name="gmsh"
         )
 
 
 def require_gmsh(numpy_alternative: bool = False) -> types.ModuleType:
     """Return the gmsh module, or raise a :class:`GmshNotInstalledError` saying how to install
-    it, and, if ``numpy_alternative``, that ``backend="numpy"`` needs no gmsh."""
+    it, and, if ``numpy_alternative``, that ``mesh_backend="numpy"`` needs no gmsh."""
     try:
         import gmsh
     except ImportError as e:
@@ -45,7 +45,7 @@ def require_gmsh(numpy_alternative: bool = False) -> types.ModuleType:
     return gmsh
 
 
-BACKENDS = ("numpy", "gmsh")
+MESH_BACKENDS = ("numpy", "gmsh")
 _CELL_TYPES = {
     3: {"tetrahedron": "tetrahedron", "hexahedron": "hexahedron"},
     2: {
@@ -57,24 +57,24 @@ _CELL_TYPES = {
 }
 
 
-def resolve_backend(
+def resolve_mesh_backend(
     cell_type: str,
-    backend: typing.Optional[str],
+    mesh_backend: typing.Optional[str],
     default: str,
     tdim: int,
     order: int = 1,
 ) -> typing.Tuple[str, str]:
-    """Check a generator's ``cell_type`` and ``backend`` arguments and fill in the default backend.
+    """Check a generator's ``cell_type`` and ``mesh_backend`` and fill in the default backend.
 
     Parameters
     ----------
     cell_type : str
         "tetrahedron" or "hexahedron". In 2D (``tdim=2``) also "triangle" or "quadrilateral";
         the 3D names mean their 2D counterparts.
-    backend : str, optional
+    mesh_backend : str, optional
         "numpy" or "gmsh"; None means ``default``.
     default : str
-        The backend to use when ``backend`` is None, except for hexahedra (quadrilaterals),
+        The backend to use when ``mesh_backend`` is None, except for hexahedra (quadrilaterals),
         which always use "numpy" then.
     tdim : int
         Dimension of the mesh, 2 or 3.
@@ -99,22 +99,22 @@ def resolve_backend(
     if cell_type not in cell_types:
         raise ValueError(f"cell_type must be one of {sorted(cell_types)}, got {cell_type!r}")
     resolved = cell_types[cell_type]
-    if backend is None:  # only numpy makes hexahedra (quadrilaterals)
-        backend = "numpy" if resolved in ("hexahedron", "quadrilateral") else default
-    if backend not in BACKENDS:
-        raise ValueError(f"backend must be one of {list(BACKENDS)}, got {backend!r}")
-    if backend == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
+    if mesh_backend is None:  # only numpy makes hexahedra (quadrilaterals)
+        mesh_backend = "numpy" if resolved in ("hexahedron", "quadrilateral") else default
+    if mesh_backend not in MESH_BACKENDS:
+        raise ValueError(f"mesh_backend must be one of {list(MESH_BACKENDS)}, got {mesh_backend!r}")
+    if mesh_backend == "gmsh" and resolved in ("hexahedron", "quadrilateral"):
         raise ValueError(
-            f"cell_type={cell_type!r} needs backend='numpy': gmsh makes only simplices here"
+            f"cell_type={cell_type!r} needs mesh_backend='numpy': gmsh makes only simplices here"
         )
-    if backend == "numpy" and order not in (1, 2):
+    if mesh_backend == "numpy" and order not in (1, 2):
         raise ValueError(
             f"The numpy backend makes elements of order 1 or 2, got order={order}; "
-            "backend='gmsh' supports higher orders"
+            "mesh_backend='gmsh' supports higher orders"
         )
-    if backend == "gmsh":  # fail here, where we know the numpy backend is an alternative
+    if mesh_backend == "gmsh":  # fail here, where we know the numpy backend is an alternative
         require_gmsh(numpy_alternative=order in (1, 2))
-    return resolved, backend
+    return resolved, mesh_backend
 
 
 def gmsh_session(func: typing.Callable[..., T]) -> typing.Callable[..., T]:

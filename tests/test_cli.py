@@ -135,8 +135,8 @@ def test_script_higher_order(script, order, tmp_path: Path):
         cli.cylinder_racetrack,
         cli.cylinder_D_shaped,
     )
-    backend = ["--backend", "gmsh"] if script in numpy_default and order > 2 else []
-    res = runner.invoke(script, ["--order", str(order), *backend, path.as_posix()])
+    mesh_backend = ["--mesh-backend", "gmsh"] if script in numpy_default and order > 2 else []
+    res = runner.invoke(script, ["--order", str(order), *mesh_backend, path.as_posix()])
     assert res.exit_code == 0
     assert element_orders(path) == {order}
 
@@ -194,7 +194,7 @@ def test_cli_lv_2D_quadrilaterals(tmp_path: Path):
     # points, 3-node lines and 9-node quadrilaterals: no triangles
     assert {int(line.split()[1]) for line in lines} == {15, 8, 10}
     res = CliRunner().invoke(
-        cli.lv_ellipsoid_2D, [path.as_posix(), "--cell-type", "hex", "--backend", "gmsh"]
+        cli.lv_ellipsoid_2D, [path.as_posix(), "--cell-type", "hex", "--mesh-backend", "gmsh"]
     )
     assert isinstance(res.exception, SystemExit) and "numpy" in res.output
 
@@ -202,7 +202,7 @@ def test_cli_lv_2D_quadrilaterals(tmp_path: Path):
 @pytest.mark.parametrize(
     "args, message",
     [
-        (["--cell-type", "hex", "--backend", "gmsh"], "numpy"),
+        (["--cell-type", "hex", "--mesh-backend", "gmsh"], "numpy"),
         (["--order", "3"], "gmsh"),
     ],
     ids=["hexahedron-gmsh", "numpy-order-3"],

@@ -32,10 +32,10 @@ python -c "import gmsh; print(gmsh.__version__)"
 ```
 
 Since 2.0 gmsh is an optional extra (`pip install "cardiac-geometries-core[gmsh]"`); the second
-command is needed only for the gmsh paths (the LV ellipsoids' default, the BiV, `backend="gmsh"`).
+command is needed only for the gmsh paths (the LV ellipsoids' default, the BiV, `mesh_backend="gmsh"`).
 
 - The skill describes cardiac-geometries-core 2.0. 2.0 adds `cell_type` (hexahedra, and
-  quadrilaterals in 2D) and `backend`, makes numpy the default for the slab and the cylinders, makes
+  quadrilaterals in 2D) and `mesh_backend`, makes numpy the default for the slab and the cylinders, makes
   gmsh optional, unifies the markers and deprecates `slab_in_bath`. 1.7 lets the functions run inside your own gmsh
   session, cleans up after a failed call, marks every BiV surface for any RV offset, and meshes
   without Netgen (with a warning); [gotchas.md](gotchas.md) says what older versions do instead. 1.6
@@ -44,7 +44,7 @@ command is needed only for the gmsh paths (the LV ellipsoids' default, the BiV, 
   dimensions); 1.2 added `cylinder_elliptical`, 1.1 `cylinder_cut`. Check the installed version by
   the feature you need (`inspect.signature(cardiac_geometries_core.slab)` lists `order` or not).
 - gmsh must be built with OpenCASCADE: the BiV, and the slab and the cylinders with
-  `backend="gmsh"` use it (only the LV ellipsoids do without). Check with
+  `mesh_backend="gmsh"` use it (only the LV ellipsoids do without). Check with
   `python -c "import gmsh; gmsh.initialize(); print(gmsh.option.getString('General.BuildOptions'))"`
   and look for `OpenCASCADE`.
 - If the import fails, or pip cannot find gmsh (there is no PyPI wheel for Linux on ARM, `aarch64`),
@@ -87,23 +87,23 @@ explicit yes. The axes that matter:
   `lv_ellipsoid_flat_base` (and `create_benchmark_geometry_land15`, its defaults: the Land et al.
   2015 mechanics benchmark) cuts at a plane and puts the apex at +x. The prolate versions take a
   focal length and confocal coordinates instead of radii. `lv_ellipsoid_2D` gives the half
-  cross-section for an axisymmetric model (gmsh triangles by default; `backend="numpy"` or
+  cross-section for an axisymmetric model (gmsh triangles by default; `mesh_backend="numpy"` or
   `cell_type="quadrilateral"` for a structured one). The 3D LVs are unstructured gmsh tetrahedra by
-  default, or structured with `backend="numpy"` (no gmsh needed; `cell_type="hexahedron"` keeps
+  default, or structured with `mesh_backend="numpy"` (no gmsh needed; `cell_type="hexahedron"` keeps
   the hexahedra), whose surfaces are exact and whose `ENDORING`/`EPIRING` are the base rings.
 - **Which cylinder function.** `cylinder_cut` (racetrack or D-shaped, with fillets) and
   `cylinder_racetrack` / `cylinder_D_shaped` (sharp corners) write the same markers
   ([geometries.md](geometries.md)). All cylinders are structured O-grid meshes by default
-  (`backend="numpy"`, no gmsh needed; `cell_type="hexahedron"` keeps the hexahedra), or
-  unstructured gmsh tetrahedra with `backend="gmsh"`.
+  (`mesh_backend="numpy"`, no gmsh needed; `cell_type="hexahedron"` keeps the hexahedra), or
+  unstructured gmsh tetrahedra with `mesh_backend="gmsh"`.
 - **Python, `geo` or Docker.** Same geometry, but some defaults differ between Python and `geo`
   (the table in [geometries.md](geometries.md)); pass every dimension explicitly in either.
 - **This package or another.** cardiac-geometriesx for dolfinx meshes with fibres, AHA segments and
   patient geometries; a structured box mesh from the solver itself (for example
   `dolfinx.mesh.create_box`) when a slab must have an exact, uniform resolution (for example the
   benchmark's resolutions in a convergence study): the slab here is a structured grid split into
-  tetrahedra (`backend="numpy"`, the default), or an unstructured tetrahedral mesh with
-  `backend="gmsh"`; `cell_type="hexahedron"` keeps the hexahedra.
+  tetrahedra (`mesh_backend="numpy"`, the default), or an unstructured tetrahedral mesh with
+  `mesh_backend="gmsh"`; `cell_type="hexahedron"` keeps the hexahedra.
 
 ## Step 4: Build
 
@@ -188,6 +188,6 @@ about 8 times with each halving ([meshes.md](meshes.md)).
   +x for `lv_ellipsoid_flat_base`), z for the BiV and the cylinders.
 - Check that every boundary triangle is marked, and every marker present, before handing over a BiV
   or a slab in a bath; before 1.7, keep the BiV's `rv_offset_x` at its default or larger.
-- `ENDORING` and `EPIRING` are not the gmsh LV's base rings (they are with `backend="numpy"`);
+- `ENDORING` and `EPIRING` are not the gmsh LV's base rings (they are with `mesh_backend="numpy"`);
   surface triangles do not all point out of the volume.
 - Name the gmsh version with the mesh; the same call can give another mesh with another gmsh.
