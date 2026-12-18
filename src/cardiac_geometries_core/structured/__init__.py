@@ -7,23 +7,38 @@ from .cylinder import (
     cylinder_elliptical,
     cylinder_racetrack,
 )
+from .blocks import Block, assemble
 from .lv import lv_ellipsoid
 from .lv2d import lv_ellipsoid_2D
 from .mesh import CellType, Mesh, PhysicalGroup
 from .msh import write_msh
+from .quality import (
+    check_conforming,
+    check_facets_outward,
+    corner_scaled_jacobians,
+    jacobian_determinants,
+    scaled_jacobians,
+)
 from .slab import slab
 
 __all__ = [
+    "Block",
     "CellType",
     "Mesh",
     "PhysicalGroup",
+    "assemble",
+    "check_conforming",
+    "check_facets_outward",
+    "corner_scaled_jacobians",
     "cylinder",
     "cylinder_D_shaped",
     "cylinder_cut",
     "cylinder_elliptical",
     "cylinder_racetrack",
+    "jacobian_determinants",
     "lv_ellipsoid",
     "lv_ellipsoid_2D",
+    "scaled_jacobians",
     "slab",
     "write_msh",
 ]

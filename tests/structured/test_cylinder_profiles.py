@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 from _helpers import assert_facets_outward, facet_keys, gmsh_group_measures
-from test_cylinder import CYLINDER_MARKERS, quadrature_volume
+from test_cylinder import CYLINDER_MARKERS
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import structured
@@ -15,6 +15,7 @@ from cardiac_geometries_core.structured.cylinder import HEXAHEDRON_FLOOR
 from cardiac_geometries_core.structured.quality import (
     boundary_facets,
     check_conforming,
+    jacobian_determinants,
     scaled_jacobians,
 )
 
@@ -193,9 +194,9 @@ def test_profile_cylinder_numpy(shape, cell_type, order):
     if order == 2:  # the curved cells don't fold inside, and their volume is the shape's
         cavity = 0.0 if solid else area(inner, cuts) * (height - floor - roof)
         exact = area(outer, cuts) * height - cavity
-        volume, smallest = quadrature_volume(mesh)
-        assert smallest > 0
-        assert volume == pytest.approx(exact, rel=2e-3)
+        det, weights = jacobian_determinants(mesh)
+        assert det.min() > 0
+        assert (det * weights).sum() == pytest.approx(exact, rel=2e-3)
 
 
 # The first size of the gmsh comparison, relative to the default.

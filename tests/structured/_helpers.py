@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cardiac_geometries_core.structured.quality import FACET_CORNERS, N_CORNERS, facet_nodes
+from cardiac_geometries_core.structured.quality import FACET_CORNERS, check_facets_outward
 
 
 def facet_keys(mesh, entities):
@@ -13,40 +13,9 @@ def facet_keys(mesh, entities):
     return {tuple(sorted(row[:corners])) for row in np.asarray(entities).tolist()}
 
 
-def facet_normals(points, corners):
-    """The right-hand normal of each facet, from its corners: a line (in the xy-plane) turned
-    clockwise (the outward normal of a counter-clockwise boundary), a triangle's edge cross
-    product, a quadrilateral's diagonal cross product."""
-    p = points[corners]
-    if corners.shape[1] == 2:
-        tangent = p[:, 1] - p[:, 0]
-        return np.stack([tangent[:, 1], -tangent[:, 0], np.zeros(len(p))], axis=-1)
-    if corners.shape[1] == 3:
-        return np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    return np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
-
-
 def assert_facets_outward(mesh):
-    """Every facet of every facet group points out of the cell it bounds: its normal
-    (:func:`facet_normals`) has a positive dot product with the facet's corner centroid
-    minus its cell's corner centroid."""
-    n_corners = FACET_CORNERS[mesh.cell_type]
-    local = facet_nodes(mesh.cell_type, mesh.order)[:, :n_corners]
-    cells = np.asarray(mesh.cells)
-    keys = np.sort(cells[:, local], axis=2).reshape(-1, n_corners)
-    owner = {tuple(k): i // len(local) for i, k in enumerate(keys.tolist())}
-    cell_centres = mesh.points[cells[:, : N_CORNERS[mesh.cell_type]]].mean(axis=1)
-    checked = 0
-    for g in mesh.groups:
-        if g.dim != mesh.tdim - 1:
-            continue
-        corners = np.asarray(g.entities)[:, :n_corners]
-        owners = [owner[tuple(sorted(f))] for f in corners.tolist()]
-        outward = mesh.points[corners].mean(axis=1) - cell_centres[owners]
-        dots = np.einsum("ij,ij->i", facet_normals(mesh.points, corners), outward)
-        assert np.all(dots > 0), f"{g.name}: {np.sum(dots <= 0)} of {len(dots)} facets point in"
-        checked += len(dots)
-    assert checked > 0, "no facet groups to check"
+    """Every facet of every facet group points out of the cell it bounds."""
+    check_facets_outward(mesh)
 
 
 def gmsh_group_measures(path):

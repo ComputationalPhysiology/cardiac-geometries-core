@@ -227,3 +227,132 @@ def rows_in(rows: np.ndarray, table: np.ndarray) -> np.ndarray:
     present = np.zeros(inverse.max() + 1, dtype=bool)
     present[inverse[: len(table)]] = True
     return present[inverse[len(table) :]]
+
+
+def facet_normals(points: np.ndarray, corners: np.ndarray) -> np.ndarray:
+    """The right-hand normal of each facet, from its corners: a line (in the xy-plane) turned
+    clockwise (the outward normal of a counter-clockwise boundary), a triangle's edge cross
+    product, a quadrilateral's diagonal cross product."""
+    p = points[corners]
+    if corners.shape[1] == 2:
+        tangent = p[:, 1] - p[:, 0]
+        return np.stack([tangent[:, 1], -tangent[:, 0], np.zeros(len(p))], axis=-1)
+    if corners.shape[1] == 3:
+        return np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    return np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
+
+
+def check_facets_outward(mesh: Mesh) -> None:
+    """Check that every facet of every facet group points out of the cell it bounds.
+
+    A facet's normal (:func:`facet_normals`) must have a positive dot product with the facet's
+    corner centroid minus its cell's corner centroid.
+
+    Raises
+    ------
+    ValueError
+        If a group has facets pointing into the mesh (the message names the first such group
+        and counts them), or if the mesh has no facet groups.
+    """
+    n_corners = FACET_CORNERS[mesh.cell_type]
+    local = facet_nodes(mesh.cell_type, mesh.order)[:, :n_corners]
+    cells = np.asarray(mesh.cells)
+    keys = np.sort(cells[:, local], axis=2).reshape(-1, n_corners)
+    owner = {tuple(k): i // len(local) for i, k in enumerate(keys.tolist())}
+    cell_centres = mesh.points[cells[:, : N_CORNERS[mesh.cell_type]]].mean(axis=1)
+    checked = 0
+    for g in mesh.groups:
+        if g.dim != mesh.tdim - 1:
+            continue
+        corners = np.asarray(g.entities)[:, :n_corners]
+        owners = [owner[tuple(sorted(f))] for f in corners.tolist()]
+        outward = mesh.points[corners].mean(axis=1) - cell_centres[owners]
+        dots = np.einsum("ij,ij->i", facet_normals(mesh.points, corners), outward)
+        if not np.all(dots > 0):
+            raise ValueError(
+                f"{g.name}: {int(np.sum(dots <= 0))} of {len(dots)} facets point into the mesh"
+            )
+        checked += len(dots)
+    if checked == 0:
+        raise ValueError("no facet groups to check")
+
+
+def _lagrange_1d(t: np.ndarray, order: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Lagrange basis on [0, 1] and its derivative, shape (order + 1, k), indexed by grid
+    offset (0, 1 = the midpoint for order 2, then the far end)."""
+    if order == 1:
+        return np.array([1 - t, t]), np.array([-np.ones_like(t), np.ones_like(t)])
+    values = np.array([2 * (t - 0.5) * (t - 1), -4 * t * (t - 1), 2 * t * (t - 0.5)])
+    derivatives = np.array([4 * t - 3, -8 * t + 4, 4 * t - 1])
+    return values, derivatives
+
+
+def _grid_gradients(cell_type: str, order: int, xi: np.ndarray) -> np.ndarray:
+    """Gradients of the gmsh-ordered basis functions of a quadrilateral or hexahedron."""
+    dim = xi.shape[1]
+    basis = [_lagrange_1d(xi[:, d], order) for d in range(dim)]
+    offsets = GRID_NODE_OFFSETS[(cell_type, order)]
+    grads = np.zeros((len(xi), len(offsets), dim))
+    for node, offset in enumerate(offsets):
+        for d in range(dim):
+            factor = np.ones(len(xi))
+            for e in range(dim):
+                values, derivatives = basis[e]
+                factor = factor * (derivatives if e == d else values)[offset[e]]
+            grads[:, node, d] = factor
+    return grads
+
+
+def _simplex_gradients(cell_type: str, order: int, xi: np.ndarray) -> np.ndarray:
+    """Gradients of the gmsh-ordered P1 or P2 basis functions of a triangle or tetrahedron."""
+    dim = xi.shape[1]
+    lam = np.column_stack([1 - xi.sum(axis=1), xi])
+    dlam = np.vstack([-np.ones(dim), np.eye(dim)])
+    edges = SIMPLEX_EDGES[cell_type]
+    grads = np.zeros((len(xi), dim + 1 + (len(edges) if order == 2 else 0), dim))
+    for i in range(dim + 1):
+        scale = (4 * lam[:, i] - 1) if order == 2 else np.ones(len(xi))
+        grads[:, i] = scale[:, None] * dlam[i]
+    if order == 2:
+        for e, (a, b) in enumerate(edges):
+            grads[:, dim + 1 + e] = 4 * (
+                lam[:, b][:, None] * dlam[a] + lam[:, a][:, None] * dlam[b]
+            )
+    return grads
+
+
+def jacobian_determinants(mesh: Mesh, points_per_axis: int = 4) -> Tuple[np.ndarray, np.ndarray]:
+    """The determinant of the isoparametric map at the Gauss points of every cell.
+
+    The rule is a tensor Gauss rule with ``points_per_axis`` points per axis, collapsed onto
+    the unit triangle or tetrahedron (Duffy) for simplices. Quadrilaterals and triangles use
+    the x and y coordinates only.
+
+    Returns
+    -------
+    det : numpy.ndarray
+        The determinants, shape ``(cells, q)``.
+    weights : numpy.ndarray
+        The weights, shape ``(q,)``, scaled so that ``(det * weights).sum()`` is the volume
+        of the mesh (its area in 2D).
+    """
+    dim = TDIM[mesh.cell_type]
+    g, w = np.polynomial.legendre.leggauss(points_per_axis)
+    g, w = (g + 1) / 2, w / 2
+    xi = np.array(list(itertools.product(g, repeat=dim)))
+    weights = np.prod(np.array(list(itertools.product(w, repeat=dim))), axis=1)
+    if mesh.cell_type in ("hexahedron", "quadrilateral"):
+        grads = _grid_gradients(mesh.cell_type, mesh.order, xi)
+    else:
+        if dim == 3:
+            a, b, c = xi.T
+            weights = weights * (1 - a) ** 2 * (1 - b)
+            xi = np.column_stack([a, b * (1 - a), c * (1 - a) * (1 - b)])
+        else:
+            a, b = xi.T
+            weights = weights * (1 - a)
+            xi = np.column_stack([a, b * (1 - a)])
+        grads = _simplex_gradients(mesh.cell_type, mesh.order, xi)
+    nodes = mesh.points[np.asarray(mesh.cells)][..., :dim]
+    jacobians = np.einsum("cnx,qnd->cqxd", nodes, grads)
+    return np.linalg.det(jacobians), weights

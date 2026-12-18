@@ -13,6 +13,7 @@ from cardiac_geometries_core import structured
 from cardiac_geometries_core.structured.quality import (
     boundary_facets,
     check_conforming,
+    jacobian_determinants,
     scaled_jacobians,
 )
 
@@ -81,46 +82,6 @@ def analytic_area(args):
     return abs(0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
 
 
-def gradients(cell_type, xi):
-    """The gradients of the second-order shape functions (gmsh node order) at the points
-    ``xi`` (n, 2): shape (n, nodes, 2)."""
-    x, y = xi.T
-    if cell_type == "triangle":
-        l0 = 1 - x - y
-        # corners 0 1 2, edges 01 12 20
-        dl = {0: (-1, -1), 1: (1, 0), 2: (0, 1)}
-        lam = {0: l0, 1: x, 2: y}
-        out = []
-        for i in range(3):
-            out.append([(4 * lam[i] - 1) * dl[i][k] for k in range(2)])
-        for i, j in ((0, 1), (1, 2), (2, 0)):
-            out.append([4 * (lam[i] * dl[j][k] + lam[j] * dl[i][k]) for k in range(2)])
-        return np.array(out).transpose(2, 0, 1)
-
-    def line(t):  # the three 1D functions on [0, 1] at 0, 1 and the midpoint
-        values = np.stack([(1 - t) * (1 - 2 * t), t * (2 * t - 1), 4 * t * (1 - t)])
-        derivatives = np.stack([4 * t - 3, 4 * t - 1, 4 - 8 * t])
-        return values, derivatives
-
-    fx, dx = line(x)
-    fy, dy = line(y)
-    # corners (0,0) (1,0) (1,1) (0,1); edges 01 12 23 30; centre; 1D index 0 -> 0, 1 -> 1, 2 -> mid
-    nodes = [(0, 0), (1, 0), (1, 1), (0, 1), (2, 0), (1, 2), (2, 1), (0, 2), (2, 2)]
-    return np.array([[dx[i] * fy[j], fx[i] * dy[j]] for i, j in nodes]).transpose(2, 0, 1)
-
-
-def smallest_jacobian(mesh):
-    """The smallest Jacobian determinant over the Gauss points of a second-order mesh."""
-    g, _ = np.polynomial.legendre.leggauss(4)
-    g = (g + 1) / 2
-    xi = np.array([(a, b) for a in g for b in g])
-    if mesh.cell_type == "triangle":
-        xi = np.column_stack([xi[:, 0], xi[:, 1] * (1 - xi[:, 0])])
-    grads = gradients(mesh.cell_type, xi)
-    jac = np.einsum("cnx,qnd->cqxd", mesh.points[mesh.cells][..., :2], grads)
-    return np.linalg.det(jac).min()
-
-
 @pytest.mark.parametrize("order", [1, 2])
 @pytest.mark.parametrize("cell_type", ["triangle", "quadrilateral"])
 @pytest.mark.parametrize("shape", SHAPES)
@@ -158,7 +119,7 @@ def test_lv2d_numpy(shape, cell_type, order):
         base = [args[f"r_long_{surface}"] * math.cos(mu), args[f"r_short_{surface}"] * math.sin(mu)]
         assert np.allclose(mesh.points[node, :2], base, rtol=0, atol=1e-12)
     if order == 2:  # the curved cells don't fold inside
-        assert smallest_jacobian(mesh) > 0
+        assert jacobian_determinants(mesh)[0].min() > 0
 
 
 def test_lv2d_accepts_3d_names():
