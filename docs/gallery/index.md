@@ -19,3 +19,4 @@ The meshes here are deliberately coarse, so the pages stay light.
 
 - [Slab](slab.py)
 - [Cylinders](cylinders.py)
+- [LV ellipsoids](lv_ellipsoid.py)

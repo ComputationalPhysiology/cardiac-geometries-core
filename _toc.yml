@@ -7,3 +7,4 @@ parts:
         sections:
           - file: docs/gallery/slab
           - file: docs/gallery/cylinders
+          - file: docs/gallery/lv_ellipsoid
