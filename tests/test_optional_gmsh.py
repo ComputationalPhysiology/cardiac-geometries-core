@@ -1,15 +1,22 @@
 """The package works without gmsh, and a gmsh path says how to install it."""
 
 import os
+import re
 import subprocess
 import sys
 
 BLOCK_GMSH = 'import sys; sys.modules["gmsh"] = None\n'
+# Python 3.13+ colours tracebacks when FORCE_COLOR is set; the tests read them as plain text
+ENV = {**os.environ, "PYTHON_COLORS": "0"}
 
 
 def run(code: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-c", BLOCK_GMSH + code], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", BLOCK_GMSH + code],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=ENV,
     )
 
 
@@ -76,13 +83,14 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=120,
-        env={**os.environ, "COLUMNS": "300"},
+        env={**ENV, "COLUMNS": "300"},
     )
 
 
 def error_text(stderr: str) -> str:
-    """The error's text without rich-click's box and line breaks."""
-    return " ".join(stderr.replace("│", " ").split())
+    """The error's text without rich-click's colours, box and line breaks (CI forces colours)."""
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
+    return " ".join(plain.replace("│", " ").split())
 
 
 def test_cli_gmsh_command_without_gmsh_is_a_clean_error(tmp_path):

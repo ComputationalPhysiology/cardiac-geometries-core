@@ -94,8 +94,12 @@ def test_slab_temporary_name():
         path.unlink()
 
 
-def test_resolve_backend():
+def test_resolve_backend(monkeypatch):
+    from cardiac_geometries_core import utils
     from cardiac_geometries_core.utils import resolve_backend
+
+    # this checks the arguments only; test_optional_gmsh.py checks a missing gmsh
+    monkeypatch.setattr(utils, "require_gmsh", lambda numpy_alternative=False: None)
 
     assert resolve_backend("hexahedron", None, "numpy", 3) == ("hexahedron", "numpy")
     assert resolve_backend("tetrahedron", None, "gmsh", 3) == ("tetrahedron", "gmsh")
