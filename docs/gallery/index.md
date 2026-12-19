@@ -7,7 +7,7 @@ marker has the same colour across a row.
 
 Each row compares the cell types and backends a generator supports:
 
-| | `backend="gmsh"` | `backend="numpy"` |
+| | `mesh_backend="gmsh"` | `mesh_backend="numpy"` |
 |---|---|---|
 | tetrahedra (triangles in 2D) | ✓ | ✓ |
 | hexahedra (quadrilaterals in 2D) | not supported | ✓ |

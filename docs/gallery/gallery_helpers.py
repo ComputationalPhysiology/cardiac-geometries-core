@@ -42,7 +42,7 @@ CASES_2D: list[tuple[str, str]] = [
 
 HEX_NOTE = (
     "Hexahedra (quadrilaterals in 2D) need the numpy backend; "
-    '`backend="gmsh"` with them is an error.'
+    '`mesh_backend="gmsh"` with them is an error.'
 )
 
 _SHORT = {
@@ -131,11 +131,11 @@ def load_mesh(path: Path, tdim: int) -> tuple[pv.UnstructuredGrid, pv.Unstructur
     return _grid(mesh, tdim, with_markers=False), _grid(mesh, tdim - 1, with_markers=True)
 
 
-def _call(generator: Callable[..., Path], path: Path, cell_type, backend, kwargs) -> Path:
+def _call(generator: Callable[..., Path], path: Path, cell_type, mesh_backend, kwargs) -> Path:
     params = inspect.signature(generator).parameters
     options = dict(kwargs)
     if "cell_type" in params:
-        options.update(cell_type=cell_type, backend=backend)
+        options.update(cell_type=cell_type, mesh_backend=mesh_backend)
     if "verbose" in params:
         options["verbose"] = False
     return generator(mesh_name=path, **options)
@@ -148,7 +148,7 @@ def show_row(
     tdim: int = 3,
     **kwargs,
 ) -> None:
-    """Generate one mesh per ``(cell_type, backend)`` case and show them side by side.
+    """Generate one mesh per ``(cell_type, mesh_backend)`` case and show them side by side.
 
     The views are linked, coloured by boundary marker name (the same name has the same
     colour in every view) and show the mesh edges. Generators without a ``cell_type``
@@ -156,11 +156,11 @@ def show_row(
     """
     meshes = []
     with tempfile.TemporaryDirectory() as tmpdir:
-        for cell_type, backend in cases:
-            path = Path(tmpdir) / f"{generator.__name__}_{cell_type}_{backend}.msh"
+        for cell_type, mesh_backend in cases:
+            path = Path(tmpdir) / f"{generator.__name__}_{cell_type}_{mesh_backend}.msh"
             # gmsh and meshio print progress and blank lines; keep them off the page.
             with contextlib.redirect_stdout(io.StringIO()):
-                _call(generator, path, cell_type, backend, kwargs)
+                _call(generator, path, cell_type, mesh_backend, kwargs)
                 meshes.append(load_mesh(path, tdim))
 
     names = sorted({str(n) for _, facets in meshes for n in facets.cell_data["marker"]})
@@ -168,7 +168,7 @@ def show_row(
     colours = {name: cmap(i % cmap.N)[:3] for i, name in enumerate(names)}
 
     plotter = pv.Plotter(shape=(1, len(cases)), window_size=(320 * len(cases), 360), border=False)
-    for col, ((cell_type, backend), (cells, facets)) in enumerate(zip(cases, meshes)):
+    for col, ((cell_type, mesh_backend), (cells, facets)) in enumerate(zip(cases, meshes)):
         plotter.subplot(0, col)
         if tdim == 2:
             plotter.add_mesh(cells, color="lightgrey", show_edges=True)
@@ -185,7 +185,7 @@ def show_row(
         if tdim == 2:
             plotter.view_xy()
     plotter.link_views()
-    titles = [f"{_SHORT[cell_type]} · {backend}" for cell_type, backend in cases]
+    titles = [f"{_SHORT[cell_type]} · {mesh_backend}" for cell_type, mesh_backend in cases]
     view = _embed(plotter, height=360, title=f"{generator.__name__}: " + ", ".join(titles))
     display(HTML(_row_html(titles, view, colours)))
 
