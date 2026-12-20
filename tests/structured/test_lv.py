@@ -12,13 +12,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 from _helpers import assert_facets_outward, facet_keys, gmsh_group_measures
-from test_cylinder import quadrature_volume
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import structured
 from cardiac_geometries_core.structured.quality import (
     boundary_facets,
     check_conforming,
+    jacobian_determinants,
     scaled_jacobians,
 )
 
@@ -148,7 +148,7 @@ def test_lv_numpy(shape, cell_type, order):
     for ring in ("ENDORING", "EPIRING"):
         assert_closed_loop(mesh.group(ring).entities)
     if order == 2:  # the curved cells don't fold inside
-        assert quadrature_volume(mesh)[1] > 0
+        assert jacobian_determinants(mesh)[0].min() > 0
 
 
 @pytest.mark.parametrize("cell_type", ["tetrahedron", "hexahedron"])

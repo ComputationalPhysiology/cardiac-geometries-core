@@ -56,6 +56,8 @@ The numpy backend builds structured meshes without gmsh (orders 1 and 2). Asking
 
 `slab_in_bath` is deprecated and will be removed.
 
+The building blocks of the numpy backend are public for downstream mesh builders: `cardiac_geometries_core.structured.assemble` and `Block` merge blocks of hexahedra into one conforming mesh, and `check_conforming`, `check_facets_outward`, `scaled_jacobians`, `corner_scaled_jacobians` and `jacobian_determinants` check the result.
+
 ## Higher order meshes
 All geometries can be created with elements of higher order, using the `--order` option on the command line or the `order` argument in python, e.g
 ```

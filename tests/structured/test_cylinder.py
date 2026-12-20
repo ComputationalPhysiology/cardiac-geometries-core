@@ -1,5 +1,4 @@
 import importlib.util
-import itertools
 
 import numpy as np
 import pytest
@@ -7,10 +6,10 @@ from _helpers import assert_facets_outward, facet_keys, gmsh_group_measures
 
 import cardiac_geometries_core as cgc
 from cardiac_geometries_core import structured
-from cardiac_geometries_core.structured.mesh import GRID_NODE_OFFSETS, SIMPLEX_EDGES
 from cardiac_geometries_core.structured.quality import (
     boundary_facets,
     check_conforming,
+    jacobian_determinants,
     scaled_jacobians,
 )
 
@@ -61,63 +60,6 @@ def geometry(name, kwargs):
 def ellipse_residual(points, radii):
     """(x / rx)^2 + (y / ry)^2 - 1: zero on the ellipse, relative to its size."""
     return (points[:, 0] / radii[0]) ** 2 + (points[:, 1] / radii[1]) ** 2 - 1.0
-
-
-# --- Isoparametric Jacobians, to see that curved second-order cells don't fold inside -----
-
-
-def _lagrange_1d(t):
-    """Quadratic Lagrange basis on the nodes 0, 1/2, 1 and its derivative, shape (3, k)."""
-    values = np.array([2 * (t - 0.5) * (t - 1), -4 * t * (t - 1), 2 * t * (t - 0.5)])
-    derivatives = np.array([4 * t - 3, -8 * t + 4, 4 * t - 1])
-    return values, derivatives
-
-
-def _hexahedron_gradients(xi):
-    """Gradients of the 27 gmsh-ordered Q2 basis functions at points xi (k, 3): (k, 27, 3)."""
-    basis = [_lagrange_1d(xi[:, d]) for d in range(3)]
-    grads = np.zeros((len(xi), 27, 3))
-    for node, offset in enumerate(GRID_NODE_OFFSETS[("hexahedron", 2)]):
-        for d in range(3):
-            factor = np.ones(len(xi))
-            for e in range(3):
-                values, derivatives = basis[e]
-                factor = factor * (derivatives if e == d else values)[offset[e]]
-            grads[:, node, d] = factor
-    return grads
-
-
-def _tetrahedron_gradients(xi):
-    """Gradients of the 10 gmsh-ordered P2 basis functions at points xi (k, 3): (k, 10, 3)."""
-    lam = np.column_stack([1 - xi.sum(axis=1), xi])
-    dlam = np.array([[-1.0, -1.0, -1.0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
-    grads = np.zeros((len(xi), 10, 3))
-    for i in range(4):
-        grads[:, i] = (4 * lam[:, i] - 1)[:, None] * dlam[i]
-    for e, (a, b) in enumerate(SIMPLEX_EDGES["tetrahedron"]):
-        grads[:, 4 + e] = 4 * (lam[:, b][:, None] * dlam[a] + lam[:, a][:, None] * dlam[b])
-    return grads
-
-
-def quadrature_volume(mesh):
-    """(the volume, the smallest Jacobian determinant over the quadrature points) of a
-    second-order mesh, by Gauss quadrature of the isoparametric map."""
-    g, w = np.polynomial.legendre.leggauss(4)
-    g, w = (g + 1) / 2, w / 2
-    xi = np.array(list(itertools.product(g, repeat=3)))
-    weights = np.prod(np.array(list(itertools.product(w, repeat=3))), axis=1)
-    if mesh.cell_type == "tetrahedron":  # collapse the cube onto the tetrahedron (Duffy)
-        a, b, c = xi.T
-        jac = (1 - a) ** 2 * (1 - b)
-        xi = np.column_stack([a, b * (1 - a), c * (1 - a) * (1 - b)])
-        weights = weights * jac
-        grads = _tetrahedron_gradients(xi)
-    else:
-        grads = _hexahedron_gradients(xi)
-    nodes = mesh.points[mesh.cells]  # (cells, nodes, 3)
-    jacobians = np.einsum("cnx,qnd->cqxd", nodes, grads)
-    det = np.linalg.det(jacobians)
-    return float((det * weights).sum()), float(det.min())
 
 
 # --- The tests ----------------------------------------------------------------------------
@@ -172,9 +114,9 @@ def test_cylinder_numpy(shape, cell_type, order):
     if order == 2:  # the curved cells don't fold inside, and their volume is the shape's
         cavity = np.pi * inner[0] * inner[1] * (height - floor - roof) if not solid else 0.0
         exact = np.pi * outer[0] * outer[1] * height - cavity
-        volume, smallest = quadrature_volume(mesh)
-        assert smallest > 0
-        assert volume == pytest.approx(exact, rel=2e-3)
+        det, weights = jacobian_determinants(mesh)
+        assert det.min() > 0
+        assert (det * weights).sum() == pytest.approx(exact, rel=2e-3)
 
 
 def gmsh_shape(name, kwargs):
