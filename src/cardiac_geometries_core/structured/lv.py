@@ -31,7 +31,7 @@ wall cell) gave tetrahedra of 0.007, flattened between the wall's surfaces.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, NamedTuple, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -235,6 +235,90 @@ def lv_blocks(
         blocks += ogrid_blocks(disc, n_quarter, n_radial, cap, faces, n_s=n_d)
 
     return blocks, apex_peaks(endo, epi), not closed
+
+
+#: A surface of the LV wall: ``(t, theta) -> points`` of shape ``(..., 3)`` for broadcastable
+#: ``t`` (0 at the apex, 1 at the base) and azimuth ``theta``.
+SurfaceMap = Callable[[np.ndarray, np.ndarray], np.ndarray]
+
+
+def _polyline_length(points: np.ndarray) -> float:
+    return float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
+
+
+def lv_surface_blocks(
+    endo: SurfaceMap,
+    epi: SurfaceMap,
+    size: float,
+    *,
+    cap_fraction: float = 0.3,
+    layers: Optional[int] = None,
+) -> List[Block]:
+    """The blocks of an LV wall between two surfaces given as maps, with a closed apex.
+
+    The layout of :func:`lv_blocks` (apex on the axis): 4 wall blocks over the quarters of
+    ``theta`` from ``t = cap_fraction`` to the base, and the O-grid cap of the unit disc, a disc
+    point at radius ``rho`` and angle ``theta`` lying at ``t = cap_fraction * rho``. A node at
+    depth ``w`` in [0, 1] is the linear blend of ``endo`` and ``epi`` at the same ``(t, theta)``.
+    The faces are named ``ENDO``, ``EPI`` and ``BASE`` (``t = 1``).
+
+    Cells are about ``size``: ``size`` sets the cells along a quarter of the epicardial base
+    rim and along the endocardial meridian (``theta = 0``) from the cap to the base; ``layers``
+    (default: from the median wall thickness at the base) the cells through the wall.
+
+    Unlike :func:`cap_fraction`, which is tuned to ellipsoid angles, ``cap_fraction`` here is a
+    fixed fraction of ``t``.
+
+    Raises:
+        ValueError: if ``cap_fraction`` is not in (0, 1), ``layers`` is below 1 or ``size`` is
+            not positive.
+    """
+    if not 0 < cap_fraction < 1:
+        raise ValueError(f"cap_fraction must be in (0, 1), got {cap_fraction}")
+    if layers is not None and layers < 1:
+        raise ValueError(f"layers must be at least 1, got {layers}")
+    if not size > 0:
+        raise ValueError(f"The cell size must be positive, got size={size}")
+
+    thetas = np.linspace(0.0, 2 * math.pi, 401)
+    ones = np.ones_like(thetas)
+    n_quarter = cells_along(0.25 * _polyline_length(epi(ones, thetas)), size, even=True)
+
+    def meridian(t0: float, t1: float) -> float:
+        t = np.linspace(t0, t1, 257)
+        return _polyline_length(endo(t, np.zeros_like(t)))
+
+    n_mu = cells_along(meridian(cap_fraction, 1.0), size)
+    if layers is None:
+        first = meridian(cap_fraction, cap_fraction + (1 - cap_fraction) / n_mu)
+        rim = np.linspace(0.0, 2 * math.pi, 64, endpoint=False)
+        thickness = float(
+            np.median(np.linalg.norm(epi(np.ones(64), rim) - endo(np.ones(64), rim), axis=1))
+        )
+        layers = cells_along(thickness, min(size, first))
+
+    def blend(t, theta, w):
+        w = np.asarray(w, dtype=np.float64)[..., None]
+        return (1 - w) * endo(t, theta) + w * epi(t, theta)
+
+    blocks = []
+    for q in range(4):
+
+        def wall(u, v, w, q=q):
+            theta = (q - 0.5 + u) * 0.5 * math.pi  # as the unit disc's quarter arcs
+            return blend(cap_fraction + (1 - cap_fraction) * v, theta, w)
+
+        blocks.append(
+            Block(wall, (n_quarter, n_mu, layers), {"v1": "BASE", "w0": "ENDO", "w1": "EPI"})
+        )
+
+    def cap(x, y, s):
+        return blend(cap_fraction * np.hypot(x, y), np.arctan2(y, x), s)
+
+    disc = circle(1.0)
+    n_radial = cells_along(ring_depth(disc) * cap_fraction, (1 - cap_fraction) / n_mu)
+    blocks += ogrid_blocks(disc, n_quarter, n_radial, cap, {"s0": "ENDO", "s1": "EPI"}, n_s=layers)
+    return blocks
 
 
 def lv_ellipsoid(

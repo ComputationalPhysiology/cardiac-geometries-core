@@ -383,3 +383,45 @@ def test_lv_gmsh_apex_marker(tmp_path):
     mixed = {"mu_apex_endo": -math.pi, "mu_apex_epi": -2.9}  # numpy can't, gmsh can
     groups = gmsh_groups(cgc.lv_ellipsoid(tmp_path / "mixed.msh", psize_ref=0.02, **mixed))
     assert (2, 9, "APEX") in groups
+
+
+def ellipsoid_map(r_long, r_short, mu_base):
+    s = structured.lv.Surface(r_long, r_short, -math.pi, mu_base)
+    return lambda t, theta: s.point(s.mu(t), theta)
+
+
+SURFACE_MARKERS = {"BASE": (2, 5), "ENDO": (2, 6), "EPI": (2, 7), "MYOCARDIUM": (3, 8)}
+ENDO_MAP = ellipsoid_map(0.09, 0.025, -math.acos(5 / 17))
+EPI_MAP = ellipsoid_map(0.097, 0.035, -math.acos(5 / 20))
+
+
+def test_lv_surface_blocks_ellipsoid():
+    blocks = structured.lv_surface_blocks(ENDO_MAP, EPI_MAP, 0.005)
+    mesh = structured.assemble(blocks, 1, SURFACE_MARKERS)
+    assert mesh.cell_type == "hexahedron"
+    assert structured.scaled_jacobians(mesh).min() > 0.3
+    assert {g.name for g in mesh.groups} == set(SURFACE_MARKERS)
+    assert_facets_outward(mesh)
+    # BASE is the t = 1 ring of both surfaces: x between the endo and epi base planes
+    base_x = mesh.points[np.unique(mesh.group("BASE").entities), 0]
+    assert base_x.min() > 0.097 * 5 / 20 - 1e-12
+    assert base_x.max() < 0.09 * 5 / 17 + 1e-12
+
+
+def test_lv_surface_blocks_layers():
+    blocks = structured.lv_surface_blocks(ENDO_MAP, EPI_MAP, 0.005, layers=6)
+    assert {b.n[2] for b in blocks[:4]} == {6}
+    mesh = structured.assemble(blocks, 2, SURFACE_MARKERS)
+    assert structured.scaled_jacobians(mesh).min() > 0.3
+
+
+@pytest.mark.parametrize("cap_fraction", [0.0, 1.0, -0.1, 1.5])
+def test_lv_surface_blocks_bad_cap_fraction(cap_fraction):
+    with pytest.raises(ValueError, match="cap_fraction"):
+        structured.lv_surface_blocks(ENDO_MAP, EPI_MAP, 0.005, cap_fraction=cap_fraction)
+
+
+@pytest.mark.parametrize("layers", [0, -2])
+def test_lv_surface_blocks_bad_layers(layers):
+    with pytest.raises(ValueError, match="layers"):
+        structured.lv_surface_blocks(ENDO_MAP, EPI_MAP, 0.005, layers=layers)

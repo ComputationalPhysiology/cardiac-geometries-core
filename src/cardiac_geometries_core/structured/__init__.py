@@ -8,7 +8,7 @@ from .cylinder import (
     cylinder_elliptical,
     cylinder_racetrack,
 )
-from .lv import lv_ellipsoid
+from .lv import lv_ellipsoid, lv_surface_blocks
 from .lv2d import lv_ellipsoid_2D
 from .mesh import CellType, Mesh, PhysicalGroup
 from .msh import write_msh
@@ -37,6 +37,7 @@ __all__ = [
     "cylinder_racetrack",
     "jacobian_determinants",
     "lv_ellipsoid",
+    "lv_surface_blocks",
     "lv_ellipsoid_2D",
     "scaled_jacobians",
     "slab",
