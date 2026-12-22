@@ -140,3 +140,14 @@ def test_biv_numpy_without_gmsh(tmp_path):
         f"cgc.biv_ellipsoid({path!r}, cell_type='hexahedron')"
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_biv_numpy_without_scipy(tmp_path):
+    # the package depends on numpy only: the BiV layout must not need scipy
+    path = (tmp_path / "biv.msh").as_posix()
+    res = run(
+        'sys.modules["scipy"] = None\n'
+        "import cardiac_geometries_core as cgc; "
+        f"cgc.biv_ellipsoid({path!r}, cell_type='hexahedron')"
+    )
+    assert res.returncode == 0, res.stderr

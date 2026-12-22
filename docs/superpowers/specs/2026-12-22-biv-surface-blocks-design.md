@@ -177,8 +177,8 @@ the LV behind it, so the wall edge has a second piece). `biv_surface_blocks` che
 second piece, and `biv_ellipsoid` names the RV placement parameters when the layout fails or the
 mesh folds. Shapes just short of wrapping around build at 0.13 to 0.19.
 
-**Dependencies:** no new ones. numpy and scipy only, as the rest of `structured`; scipy is already
-used for root finding.
+**Dependencies:** no new ones: numpy only, as the rest of `structured` (the package does not depend
+on scipy; the root finding and the self-crossing check are plain numpy).
 
 ## Approaches considered
 
