@@ -13,6 +13,8 @@ import math
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from scipy.optimize import brentq
+from scipy.spatial import cKDTree
 
 from .blocks import Block, cells_along
 from .build import build_mesh
@@ -115,29 +117,6 @@ TRACE_STEP = 4e-3
 MAX_TRACE_STEPS = 20000
 
 
-def _bisect(f, lo: float, hi: float, tol: float = 1e-12) -> float:
-    """The root of f in [lo, hi], where f(lo) < 0 <= f(hi), by bisection."""
-    while hi - lo > tol:
-        mid = 0.5 * (lo + hi)
-        if f(mid) < 0:
-            lo = mid
-        else:
-            hi = mid
-    return 0.5 * (lo + hi)
-
-
-def _has_close_pair(points: np.ndarray, r: float, min_gap: int, chunk: int = 512) -> bool:
-    """Whether two points at least ``min_gap`` apart in the sequence lie within ``r``."""
-    index = np.arange(len(points))
-    for start in range(0, len(points), chunk):
-        block = points[start : start + chunk]
-        dist2 = ((block[:, None, :] - points[None, :, :]) ** 2).sum(axis=-1)
-        far = np.abs(index[start : start + chunk, None] - index[None, :]) >= min_gap
-        if np.any(far & (dist2 <= r * r)):
-            return True
-    return False
-
-
 def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
     """The curve on ``surface`` where ``level`` changes sign, around the meridian ``theta0``.
 
@@ -182,7 +161,7 @@ def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
         if outside.size == 0:
             raise ValueError("The region does not cross the base: the whole base rim is inside")
         k = outside[0]
-        ends.append(sign * _bisect(lambda a: g(rim(np.array(sign * a))), phis[k - 1], phis[k]))
+        ends.append(sign * brentq(lambda a: g(rim(np.array(sign * a))), phis[k - 1], phis[k]))
     phi_hi, phi_lo = ends  # phi_hi > 0 > phi_lo
     if g(np.zeros(2)) < 0:
         raise ValueError("The region encloses the apex")
@@ -214,7 +193,8 @@ def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
         )
     disc = np.array(points + [rim(np.array(phi_lo))])
     # two arms of the edge meeting (at a saddle of the level) means the inside wraps around
-    if _has_close_pair(disc, r=1.5 * TRACE_STEP, min_gap=4):
+    pairs = cKDTree(disc).query_pairs(r=1.5 * TRACE_STEP, output_type="ndarray")
+    if np.any(np.abs(pairs[:, 0] - pairs[:, 1]) > 3):
         raise ValueError(
             "The edge crosses itself: the inside wraps around the surface and leaves the outside "
             "in more than one piece"
