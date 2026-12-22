@@ -221,3 +221,9 @@ def test_slab_in_bath_cli_prints_deprecation(tmp_path: Path):
     )
     assert result.exit_code == 0, result.output
     assert "slab_in_bath is deprecated and will be removed" in result.output
+
+
+def test_biv_ellipsoid_cli_hex(tmp_path: Path):
+    res = CliRunner().invoke(cli.biv_ellipsoid, ["--cell-type", "hex", str(tmp_path / "b.msh")])
+    assert res.exit_code == 0, res.output
+    assert (tmp_path / "b.msh").is_file()

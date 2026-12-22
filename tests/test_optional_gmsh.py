@@ -26,8 +26,12 @@ def test_import_without_gmsh():
 
 
 def test_gmsh_path_without_gmsh_raises():
-    # the BiV has no numpy backend: the message says only how to install gmsh
-    res = run("import cardiac_geometries_core as cgc; cgc.biv_ellipsoid('x.msh')")
+    # slab_in_bath has no numpy backend: the message says only how to install gmsh
+    res = run(
+        "import warnings, cardiac_geometries_core as cgc\n"
+        "warnings.simplefilter('ignore', DeprecationWarning)\n"
+        "cgc.slab_in_bath('x.msh')"
+    )
     assert res.returncode != 0
     assert "GmshNotInstalledError" in res.stderr
     assert 'pip install "cardiac-geometries-core[gmsh]"' in res.stderr
@@ -104,12 +108,12 @@ def test_cli_gmsh_command_without_gmsh_is_a_clean_error(tmp_path):
 
 
 def test_cli_gmsh_only_command_without_gmsh_is_a_clean_error(tmp_path):
-    res = run_cli("biv-ellipsoid", str(tmp_path / "out.msh"))
+    res = run_cli("slab-in-bath", str(tmp_path / "out.msh"))
     assert res.returncode != 0
     assert "Traceback" not in res.stderr
     text = error_text(res.stderr)
     assert 'pip install "cardiac-geometries-core[gmsh]"' in text
-    assert "--mesh-backend" not in text  # the BiV has no numpy backend
+    assert "--mesh-backend" not in text  # slab_in_bath has no numpy backend
 
 
 def test_slab_in_bath_warns_before_needing_gmsh():
@@ -120,3 +124,19 @@ def test_slab_in_bath_warns_before_needing_gmsh():
     )
     assert res.returncode != 0
     assert "DeprecationWarning: slab_in_bath is deprecated" in res.stderr
+
+
+def test_biv_without_gmsh_suggests_numpy():
+    # the BiV's default backend is gmsh; the numpy backend can make it too
+    res = run("import cardiac_geometries_core as cgc; cgc.biv_ellipsoid('x.msh')")
+    assert res.returncode != 0
+    assert 'or use mesh_backend="numpy"' in res.stderr
+
+
+def test_biv_numpy_without_gmsh(tmp_path):
+    path = (tmp_path / "biv.msh").as_posix()
+    res = run(
+        "import cardiac_geometries_core as cgc; "
+        f"cgc.biv_ellipsoid({path!r}, cell_type='hexahedron')"
+    )
+    assert res.returncode == 0, res.stderr

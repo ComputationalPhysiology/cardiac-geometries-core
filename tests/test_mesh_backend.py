@@ -21,6 +21,7 @@ GENERATORS = [
     "lv_ellipsoid_flat_base",
     "lv_ellipsoid",
     "lv_ellipsoid_2D",
+    "biv_ellipsoid",
 ]
 
 
@@ -55,3 +56,30 @@ def test_cli_numpy_order_3_is_a_usage_error(tmp_path):
     assert res.exit_code == 2
     assert "order 1 or 2" in res.output
     assert "--mesh-backend gmsh" in res.output or "mesh_backend='gmsh'" in res.output
+
+
+def msh_groups(path):
+    """The physical groups of a .msh file: {(name, dim, tag)}."""
+    lines = path.read_text().splitlines()
+    start = lines.index("$PhysicalNames")
+    groups = set()
+    for line in lines[start + 2 : lines.index("$EndPhysicalNames")]:
+        dim, tag, name = line.split(maxsplit=2)
+        groups.add((name.strip('"'), int(dim), int(tag)))
+    return groups
+
+
+def test_biv_ellipsoid_hex_writes_msh(tmp_path):
+    path = cgc.biv_ellipsoid(tmp_path / "biv.msh", cell_type="hexahedron")
+    assert msh_groups(path) == {
+        ("EPI", 2, 1),
+        ("BASE", 2, 2),
+        ("LV", 2, 3),
+        ("RV", 2, 4),
+        ("Myocardium", 3, 1),
+    }
+
+
+def test_biv_ellipsoid_hex_with_gmsh_backend_raises():
+    with pytest.raises(ValueError, match="needs mesh_backend='numpy'"):
+        cgc.biv_ellipsoid("x.msh", cell_type="hexahedron", mesh_backend="gmsh")
