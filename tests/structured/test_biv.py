@@ -374,3 +374,20 @@ def test_bend_changes_rays_near_the_cavity_edge_only():
     edge = biv._on(inputs["lv_epi"])(biv._on_edge(inputs["cavity_edge"])(np.linspace(0, 1, 2001)))
     far = cKDTree(edge).query(a.points)[0] > 0.3 + 1.0  # beyond bend_distance plus the RV wall
     assert not moved[far].any()
+
+
+def test_junction_miss_raises():
+    inputs = default_inputs()
+    rv_epi, wall = inputs["rv_epi"], inputs["wall_edge"]
+    wall_xyz = biv._on(inputs["lv_epi"])(biv._on_edge(wall)(np.linspace(0, 1, 2001)))
+    tree = cKDTree(wall_xyz)
+
+    def missing_at_the_wall_edge(origins, directions):
+        lam = rv_epi(origins, directions)
+        near = tree.query(np.asarray(origins).reshape(-1, 3))[0].reshape(lam.shape) < 1e-9
+        return np.where(near, np.nan, lam)
+
+    inputs["rv_epi"] = missing_at_the_wall_edge
+    blocks = structured.biv_surface_blocks(**inputs, size=0.4)
+    with pytest.raises(ValueError, match="misses the RV epicardium"):
+        structured.assemble(blocks, 1, ROLE_MARKERS)

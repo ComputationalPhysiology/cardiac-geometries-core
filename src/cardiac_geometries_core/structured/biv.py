@@ -706,6 +706,11 @@ def biv_surface_blocks(
                 wall_pt + rv_epi(wall_pt, d)[..., None] * d,
                 top + rv_epi(top, d)[..., None] * d,
             ]
+            if not (np.all(np.isfinite(ends[0])) and np.all(np.isfinite(ends[1]))):
+                raise ValueError(
+                    "a free-wall ray misses the RV epicardium or the RV endocardium (at the "
+                    "junction, from the wall edge or the free wall's top)"
+                )
             snap = (1 - s) * (wall_pt - ends[0]) + s * (top - ends[1])
             return x + lam[..., None] * d + snap
 
