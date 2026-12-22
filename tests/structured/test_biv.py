@@ -4,6 +4,7 @@ import time
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 from _helpers import assert_facets_outward
 
 from cardiac_geometries_core import structured
@@ -310,3 +311,83 @@ def test_biv_ellipsoid_rv_wrapping_around_raises():
 def test_biv_ellipsoid_rv_misfit_names_parameters(over, match):
     with pytest.raises(ValueError, match=match):
         structured.biv_ellipsoid(cell_type="hexahedron", **over)
+
+
+# biv_ellipsoid's default hexahedral nodes, taken before base_turn was added (core 2.2.0)
+DEFAULT_SHAPE = (2598, 3)
+DEFAULT_SUM = -221.05329854699994
+DEFAULT_ABS_SUM = 10646.466661455
+
+
+def test_biv_ellipsoid_nodes_unchanged():
+    mesh = structured.biv_ellipsoid(cell_type="hexahedron")
+    p = np.round(mesh.points, 9)
+    assert p.shape == DEFAULT_SHAPE
+    assert float(p.sum()) == pytest.approx(DEFAULT_SUM, abs=1e-6)
+    assert float(np.abs(p).sum()) == pytest.approx(DEFAULT_ABS_SUM, abs=1e-6)
+
+
+def test_base_turn_default_is_quarter():
+    a = build()
+    b = build(base_turn=0.25)
+    assert np.array_equal(a.points, b.points)
+
+
+def test_base_turn_changes_the_free_wall():
+    a, b = build(), build(base_turn=0.5)
+    assert a.points.shape == b.points.shape
+    assert not np.allclose(a.points, b.points)
+    assert scaled_jacobians(b).min() >= 0.2
+
+
+def ellipsoid_nearest(centre, radii):
+    """Nearest points on an ellipsoid, from a dense parametric sample (accurate to ~0.01)."""
+    u, v = np.meshgrid(np.linspace(0, np.pi, 400), np.linspace(0, 2 * np.pi, 800), indexing="ij")
+    sample = np.stack(
+        [np.sin(u) * np.cos(v) * radii[0], np.sin(u) * np.sin(v) * radii[1], np.cos(u) * radii[2]],
+        axis=-1,
+    ).reshape(-1, 3) + np.asarray(centre, dtype=float)
+    tree = cKDTree(sample)
+
+    def nearest(points):
+        points = np.asarray(points, dtype=float)
+        _, k = tree.query(points.reshape(-1, 3))
+        return sample[k].reshape(points.shape)
+
+    return nearest
+
+
+def test_bend_requires_nearest():
+    with pytest.raises(ValueError, match="rv_epi_nearest"):
+        build(bend_distance=0.3)
+
+
+def test_bend_changes_rays_near_the_cavity_edge_only():
+    inputs = default_inputs()
+    nearest = ellipsoid_nearest((1.0, 0, 0), (3.2, 2.3, 4.3))
+    a = build()
+    b = build(rv_epi_nearest=nearest, bend_distance=0.3)
+    assert scaled_jacobians(b).min() >= 0.2
+    moved = np.linalg.norm(a.points - b.points, axis=1) > 1e-9
+    assert moved.any()
+    # LV nodes never move; RV nodes far from the cavity edge do not move
+    edge = biv._on(inputs["lv_epi"])(biv._on_edge(inputs["cavity_edge"])(np.linspace(0, 1, 2001)))
+    far = cKDTree(edge).query(a.points)[0] > 0.3 + 1.0  # beyond bend_distance plus the RV wall
+    assert not moved[far].any()
+
+
+def test_junction_miss_raises():
+    inputs = default_inputs()
+    rv_epi, wall = inputs["rv_epi"], inputs["wall_edge"]
+    wall_xyz = biv._on(inputs["lv_epi"])(biv._on_edge(wall)(np.linspace(0, 1, 2001)))
+    tree = cKDTree(wall_xyz)
+
+    def missing_at_the_wall_edge(origins, directions):
+        lam = rv_epi(origins, directions)
+        near = tree.query(np.asarray(origins).reshape(-1, 3))[0].reshape(lam.shape) < 1e-9
+        return np.where(near, np.nan, lam)
+
+    inputs["rv_epi"] = missing_at_the_wall_edge
+    blocks = structured.biv_surface_blocks(**inputs, size=0.4)
+    with pytest.raises(ValueError, match="misses the RV epicardium"):
+        structured.assemble(blocks, 1, ROLE_MARKERS)

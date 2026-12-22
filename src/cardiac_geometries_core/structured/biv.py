@@ -21,9 +21,9 @@ from .build import build_mesh
 from .lv import SurfaceMap
 from .mesh import Mesh
 
-#: ``(origins (..., 3), directions (..., 3)) -> distance (...)``: the largest ``lam`` with
-#: ``origin + lam * direction`` on the surface (where the ray leaves it), in units of the
-#: direction's length; NaN for a ray that misses.
+#: ``(origins (..., 3), directions (..., 3)) -> distance (...)``: the ``lam`` of the first
+#: crossing of the surface at or past the origin, ``origin + lam * direction``, in units of the
+#: direction's length (about 0 for an origin on the surface); NaN for a ray that misses.
 RaySurface = Callable[[np.ndarray, np.ndarray], np.ndarray]
 #: ``level(points (..., 3)) -> (...)``: negative inside a surface, zero on it.
 Level = Callable[[np.ndarray], np.ndarray]
@@ -432,6 +432,9 @@ def biv_surface_blocks(
     lv_layers: Optional[int] = None,
     rv_layers: Optional[int] = None,
     names: Optional[Mapping[str, str]] = None,
+    base_turn: float = 0.25,
+    rv_epi_nearest: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+    bend_distance: float = 0.0,
 ) -> List[Block]:
     """The blocks of a biventricle with a flat base, between four surfaces.
 
@@ -454,6 +457,14 @@ def biv_surface_blocks(
     mid-depth) set the cells through the walls, by default from their median thickness at the
     base. ``rv_layers`` also sets the cells across the band.
 
+    The free-wall rays follow the LV epicardium's normal and turn into the base plane over the
+    top ``base_turn`` of the height (base to the LV epicardium's apex), so that the base is flat.
+    With ``bend_distance > 0``, a ray starting closer than ``bend_distance`` to the cavity edge
+    turns toward the nearest point of the RV epicardium (``rv_epi_nearest``: points (..., 3) ->
+    nearest points (..., 3)), fully so on the edge (a smoothstep in the distance). This is for an
+    RV wall that leaves the septum along the LV epicardium's normal, where the normal rays would
+    run inside the wall instead of across it.
+
     Raises:
         ValueError: on bad arguments, an edge not ending on the base, a cavity edge not inside
             the wall edge, a band that is too thin, or a free-wall ray that misses the RV
@@ -461,6 +472,12 @@ def biv_surface_blocks(
     """
     if not size > 0:
         raise ValueError(f"The cell size must be positive, got size={size}")
+    if not 0 < base_turn <= 1:
+        raise ValueError(f"base_turn must be in (0, 1], got {base_turn}")
+    if not bend_distance >= 0:
+        raise ValueError(f"bend_distance must be non-negative, got {bend_distance}")
+    if bend_distance > 0 and rv_epi_nearest is None:
+        raise ValueError("bend_distance > 0 needs rv_epi_nearest")
     if rv_layers is not None and (rv_layers < 2 or rv_layers % 2):
         raise ValueError(f"rv_layers must be even (and at least 2), got {rv_layers}")
     if lv_layers is not None and lv_layers < 1:
@@ -506,7 +523,25 @@ def biv_surface_blocks(
     rim_pts = lv_epi(np.ones(64), np.linspace(0.0, 2 * math.pi, 65)[:-1])
     base_level = float((rim_pts @ b).mean())
     height = base_level - float(lv_epi(np.zeros(1), np.zeros(1))[0] @ b)
-    blend_height = 0.25 * height
+    blend_height = base_turn * height
+
+    nearest_epi = rv_epi_nearest  # bound here for the closure (and for mypy)
+    if bend_distance > 0:
+        edge_tree = cKDTree(epi_xy(_on_edge(cavity_edge)(np.linspace(0.0, 1.0, 2001))))
+
+    def bend(s: np.ndarray, n: np.ndarray) -> np.ndarray:
+        # turn the normals near the cavity edge toward the nearest point of the RV epicardium
+        s2, n2 = s.reshape(-1, 3), n.reshape(-1, 3)
+        x = np.clip(1.0 - edge_tree.query(s2)[0] / bend_distance, 0.0, 1.0)
+        a = x * x * (3.0 - 2.0 * x)
+        out = n2.copy()
+        near = a > 0
+        if np.any(near) and nearest_epi is not None:
+            g = np.asarray(nearest_epi(s2[near]), dtype=np.float64) - s2[near]
+            g = g / np.linalg.norm(g, axis=-1, keepdims=True)
+            d = (1.0 - a[near, None]) * n2[near] + a[near, None] * g
+            out[near] = d / np.linalg.norm(d, axis=-1, keepdims=True)
+        return out.reshape(n.shape)
 
     def ray_direction(p: np.ndarray) -> np.ndarray:
         h = 1e-6
@@ -515,6 +550,8 @@ def biv_surface_blocks(
         outward = epi_xy(p) - endo_xy(p)
         n = n * np.sign((n * outward).sum(axis=-1, keepdims=True))
         n = n / np.linalg.norm(n, axis=-1, keepdims=True)
+        if bend_distance > 0:
+            n = bend(epi_xy(p), n)
         depth = base_level - epi_xy(p) @ b
         keep = np.clip(depth / blend_height, 0.0, 1.0)[..., None]
         d = n - (1 - keep) * (n @ b)[..., None] * b
@@ -669,6 +706,11 @@ def biv_surface_blocks(
                 wall_pt + rv_epi(wall_pt, d)[..., None] * d,
                 top + rv_epi(top, d)[..., None] * d,
             ]
+            if not (np.all(np.isfinite(ends[0])) and np.all(np.isfinite(ends[1]))):
+                raise ValueError(
+                    "a free-wall ray misses the RV epicardium or the RV endocardium (at the "
+                    "junction, from the wall edge or the free wall's top)"
+                )
             snap = (1 - s) * (wall_pt - ends[0]) + s * (top - ends[1])
             return x + lam[..., None] * d + snap
 
