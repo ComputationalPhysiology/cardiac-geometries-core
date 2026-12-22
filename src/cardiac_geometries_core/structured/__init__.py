@@ -1,6 +1,6 @@
 """Gmsh-free structured meshes."""
 
-from .biv import biv_surface_blocks
+from .biv import biv_ellipsoid, biv_surface_blocks
 from .blocks import Block, assemble
 from .cylinder import (
     cylinder,
@@ -28,6 +28,7 @@ __all__ = [
     "Mesh",
     "PhysicalGroup",
     "assemble",
+    "biv_ellipsoid",
     "biv_surface_blocks",
     "check_conforming",
     "check_facets_outward",

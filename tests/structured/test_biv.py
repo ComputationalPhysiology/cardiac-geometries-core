@@ -1,12 +1,14 @@
 """The BiV layout: ellipsoid helpers, edge tracing, biv_surface_blocks and biv_ellipsoid."""
 
+import time
+
 import numpy as np
 import pytest
 from _helpers import assert_facets_outward
 
 from cardiac_geometries_core import structured
 from cardiac_geometries_core.structured import biv
-from cardiac_geometries_core.structured.quality import scaled_jacobians
+from cardiac_geometries_core.structured.quality import check_conforming, scaled_jacobians
 
 LV_EPI = ((0.0, 0.0, 0.0), (2.2, 2.2, 4.5))
 RV_IN = ((1.0, 0.0, 0.0), (2.8, 1.9, 3.9))
@@ -178,3 +180,107 @@ TOPOLOGY_LIMITS = [
 @pytest.mark.parametrize("over", SWEEP + TOPOLOGY_LIMITS, ids=str)
 def test_biv_surface_blocks_sweep(over):
     assert scaled_jacobians(build(over=over)).min() >= 0.2
+
+
+BIV_DEFAULTS = dict(
+    base_cut_z=1.0,
+    rv_wall_thickness=0.4,
+    lv_wall_thickness=0.5,
+    rv_offset_x=1.0,
+    lv_radius=(2.2, 2.2, 4.5),
+    rv_radius=(3.2, 2.3, 4.3),
+)
+
+
+def biv_levels(p=BIV_DEFAULTS):
+    """The levels of the four ellipsoids of biv_ellipsoid."""
+    lv, rv = np.array(p["lv_radius"]), np.array(p["rv_radius"])
+    c = (p["rv_offset_x"], 0, 0)
+    return dict(
+        lv_out=biv.ellipsoid_level((0, 0, 0), lv),
+        lv_in=biv.ellipsoid_level((0, 0, 0), lv - p["lv_wall_thickness"]),
+        rv_out=biv.ellipsoid_level(c, rv),
+        rv_in=biv.ellipsoid_level(c, rv - p["rv_wall_thickness"]),
+    )
+
+
+def myocardium_volume(p=BIV_DEFAULTS, n=1_000_000):
+    """A fixed-seed Monte Carlo estimate of the volume of the gmsh model's solid: inside the LV
+    or RV outer ellipsoid, outside the LV inner one and the RV cavity, below the base."""
+    lv, rv = np.array(p["lv_radius"]), np.array(p["rv_radius"])
+    lo = np.array([-lv[0], -max(lv[1], rv[1]), -max(lv[2], rv[2])])
+    hi = np.array([p["rv_offset_x"] + rv[0], max(lv[1], rv[1]), p["base_cut_z"]])
+    x = np.random.default_rng(0).uniform(lo, hi, (n, 3))
+    f = {k: level(x) for k, level in biv_levels(p).items()}
+    cavity = (f["rv_in"] < 0) & (f["lv_out"] > 0)
+    inside = ((f["lv_out"] < 0) | (f["rv_out"] < 0)) & (f["lv_in"] > 0) & ~cavity
+    return inside.mean() * np.prod(hi - lo)
+
+
+def hex_volume(mesh):
+    """The volume of a first-order hexahedral mesh, each cell split into 5 tetrahedra."""
+    p, c = mesh.points, mesh.cells
+    volume = 0.0
+    for tet in ([0, 1, 3, 4], [1, 2, 3, 6], [1, 4, 5, 6], [3, 4, 6, 7], [1, 3, 4, 6]):
+        a, b, cc, d = (p[c[:, i]] for i in tet)
+        volume += np.abs(np.einsum("ij,ij->i", np.cross(b - a, cc - a), d - a)).sum() / 6
+    return volume
+
+
+def test_biv_ellipsoid_hex_default():
+    start = time.perf_counter()
+    mesh = structured.biv_ellipsoid(cell_type="hexahedron")
+    assert time.perf_counter() - start < 10  # "a few seconds"
+    assert [(g.name, g.dim, g.tag) for g in mesh.groups] == [
+        ("EPI", 2, 1),
+        ("BASE", 2, 2),
+        ("LV", 2, 3),
+        ("RV", 2, 4),
+        ("Myocardium", 3, 1),
+    ]
+    assert scaled_jacobians(mesh).min() >= 0.3
+    assert hex_volume(mesh) == pytest.approx(myocardium_volume(), rel=0.01)
+
+
+def test_biv_ellipsoid_surface_nodes_on_ellipsoids():
+    mesh = structured.biv_ellipsoid(cell_type="hexahedron")
+    levels = biv_levels()
+
+    def assert_on(group, *surfaces):
+        x = mesh.points[np.unique(mesh.group(group).entities)]
+        distance = np.min([np.abs(levels[s](x)) for s in surfaces], axis=0)
+        on_base = np.abs(x[:, 2] - BIV_DEFAULTS["base_cut_z"]) < 1e-9
+        assert np.all((distance < 1e-6) | on_base), group
+
+    assert_on("LV", "lv_in")
+    assert_on("RV", "rv_in", "lv_out")
+    assert_on("EPI", "lv_out", "rv_out")
+    base = mesh.points[np.unique(mesh.group("BASE").entities)]
+    assert np.abs(base[:, 2] - 1.0).max() < 1e-9
+
+
+def test_biv_ellipsoid_order_2():
+    mesh = structured.biv_ellipsoid(cell_type="hexahedron", order=2)
+    check_conforming(mesh)
+    assert scaled_jacobians(mesh).min() > 0
+
+
+def test_biv_ellipsoid_tetrahedra():
+    mesh = structured.biv_ellipsoid(cell_type="tetrahedron")
+    assert mesh.cell_type == "tetrahedron"
+    check_conforming(mesh)
+
+
+def test_biv_ellipsoid_rv_under_apex_raises():
+    with pytest.raises(ValueError, match="under the LV apex"):
+        structured.biv_ellipsoid(cell_type="hexahedron", rv_radius_z=6.0)
+
+
+def test_biv_ellipsoid_bad_thickness_raises():
+    with pytest.raises(ValueError, match="rv_wall_thickness"):
+        structured.biv_ellipsoid(cell_type="hexahedron", rv_wall_thickness=2.5)
+
+
+def test_biv_ellipsoid_rv_wrapping_around_raises():
+    with pytest.raises(ValueError, match="rv_radius_y"):
+        structured.biv_ellipsoid(cell_type="hexahedron", rv_radius_y=2.76)

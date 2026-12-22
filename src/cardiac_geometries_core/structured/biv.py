@@ -17,7 +17,9 @@ from scipy.optimize import brentq
 from scipy.spatial import cKDTree
 
 from .blocks import Block, cells_along
+from .build import build_mesh
 from .lv import SurfaceMap
+from .mesh import Mesh
 
 #: ``(origins (..., 3), directions (..., 3)) -> distance (...)``: the largest ``lam`` with
 #: ``origin + lam * direction`` on the surface (where the ray leaves it), in units of the
@@ -707,3 +709,110 @@ def biv_surface_blocks(
         faces = {"u0": face("BASE"), "u1": face("BASE"), **epi_faces[kind]}
         blocks.append(Block(junction(kind), (n_edge, half, half), faces))
     return blocks
+
+
+#: The groups of :func:`cardiac_geometries_core.biv_ellipsoid`, as its gmsh path makes them.
+BIV_MARKERS = {"EPI": (2, 1), "BASE": (2, 2), "LV": (2, 3), "RV": (2, 4), "Myocardium": (3, 1)}
+#: The roles of :func:`biv_surface_blocks` -> the groups of :data:`BIV_MARKERS`.
+BIV_NAMES = {
+    "LV_ENDO": "LV",
+    "SEPTUM": "RV",
+    "RV_FREEWALL": "RV",
+    "LV_EPI": "EPI",
+    "RV_EPI": "EPI",
+    "BASE": "BASE",
+}
+#: The parameters that set where the RV ellipsoids meet the LV, named in layout errors.
+_RV_PLACEMENT = "rv_offset_x, rv_radius_x, rv_radius_y, rv_radius_z, lv_radius_x, lv_radius_y"
+
+
+def biv_ellipsoid(
+    char_length: float = 0.4,
+    base_cut_z: float = 1.0,
+    rv_wall_thickness: float = 0.4,
+    lv_wall_thickness: float = 0.5,
+    rv_offset_x: float = 1.0,
+    lv_radius_x: float = 2.2,
+    lv_radius_y: float = 2.2,
+    lv_radius_z: float = 4.5,
+    rv_radius_x: float = 3.2,
+    rv_radius_y: float = 2.3,
+    rv_radius_z: float = 4.3,
+    cell_type: str = "tetrahedron",
+    order: int = 1,
+) -> Mesh:
+    """The BiV ellipsoid of :func:`cardiac_geometries_core.biv_ellipsoid`, structured.
+
+    The LV ellipsoids are centred at the origin and the RV ellipsoids at ``(rv_offset_x, 0, 0)``,
+    the inner radii the outer ones less the wall thickness; the RV cavity is the RV inner
+    ellipsoid outside the LV outer one, and the base is the plane ``z = base_cut_z``. The layout
+    is :func:`biv_surface_blocks`, with cells of about ``char_length``. The groups are the gmsh
+    path's (:data:`BIV_MARKERS`). ``cell_type`` is "tetrahedron" or "hexahedron".
+
+    Raises:
+        ValueError: on bad dimensions (naming the argument), or when the RV does not fit the
+            layout: its outer wall reaching under the LV apex, its cavity not reaching the base,
+            or its outer wall wrapping around the LV.
+    """
+    dims = dict(
+        char_length=char_length,
+        rv_wall_thickness=rv_wall_thickness,
+        lv_wall_thickness=lv_wall_thickness,
+        lv_radius_x=lv_radius_x,
+        lv_radius_y=lv_radius_y,
+        lv_radius_z=lv_radius_z,
+        rv_radius_x=rv_radius_x,
+        rv_radius_y=rv_radius_y,
+        rv_radius_z=rv_radius_z,
+    )
+    for name, value in dims.items():
+        if not (math.isfinite(value) and value > 0):
+            raise ValueError(f"{name} must be positive, got {value}")
+    lv_out = (lv_radius_x, lv_radius_y, lv_radius_z)
+    rv_out = (rv_radius_x, rv_radius_y, rv_radius_z)
+    for wall, thickness, radii, prefix in (
+        ("lv_wall_thickness", lv_wall_thickness, lv_out, "lv"),
+        ("rv_wall_thickness", rv_wall_thickness, rv_out, "rv"),
+    ):
+        if thickness >= min(radii):
+            raise ValueError(
+                f"{wall}={thickness} must be below every {prefix}_radius (smallest {min(radii)})"
+            )
+    lv_in = tuple(r - lv_wall_thickness for r in lv_out)
+    rv_in = tuple(r - rv_wall_thickness for r in rv_out)
+    for label, rz in (("lv_radius_z", lv_in[2]), ("rv_radius_z", rv_in[2])):
+        if not -rz < base_cut_z < rz:
+            raise ValueError(
+                f"base_cut_z={base_cut_z} must cut the inner ellipsoids: inside (-{rz:g}, {rz:g}) "
+                f"({label} less the wall thickness)"
+            )
+    rv_centre = (rv_offset_x, 0.0, 0.0)
+    if ellipsoid_level(rv_centre, rv_out)(np.array([0.0, 0.0, -lv_radius_z])) < 0:
+        raise ValueError(
+            "The RV outer ellipsoid reaches under the LV apex: reduce rv_radius_z or move the RV "
+            "(rv_offset_x)"
+        )
+    lv_epi = ellipsoid_map((0, 0, 0), lv_out, base_cut_z)
+    lv_endo = ellipsoid_map((0, 0, 0), lv_in, base_cut_z)
+    if not ellipsoid_level(rv_centre, rv_in)(lv_epi(np.ones(1), np.zeros(1)))[0] < 0:
+        raise ValueError(
+            "The RV cavity does not reach the base: it must cover the LV's outer wall at "
+            "theta = 0 on the base (rv_offset_x, rv_radius_x)"
+        )
+    try:
+        cavity_edge = trace_edge(lv_epi, ellipsoid_level(rv_centre, rv_in), 0.0)
+        wall_edge = trace_edge(lv_epi, ellipsoid_level(rv_centre, rv_out), 0.0)
+        blocks = biv_surface_blocks(
+            lv_endo,
+            lv_epi,
+            ellipsoid_ray(rv_centre, rv_in),
+            ellipsoid_ray(rv_centre, rv_out),
+            cavity_edge,
+            wall_edge,
+            (0.0, 0.0, 1.0),
+            char_length,
+            names=BIV_NAMES,
+        )
+    except ValueError as e:
+        raise ValueError(f"The RV does not fit the BiV layout ({_RV_PLACEMENT}): {e}") from e
+    return build_mesh(blocks, cell_type, order, BIV_MARKERS)
