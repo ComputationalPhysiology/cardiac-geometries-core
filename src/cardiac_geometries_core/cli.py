@@ -12,7 +12,9 @@ import rich_click as click
 meta = metadata("cardiac-geometries-core")
 __version__ = meta["Version"]
 __author__ = meta["Author-email"]
-__license__ = meta["License"]
+__license__ = meta["license-expression"]
+__email__ = meta["Author-email"]
+__program_name__ = meta["Name"]
 
 
 # The options every generator command that picks a cell type and a backend shares.
