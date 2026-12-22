@@ -21,9 +21,9 @@ from .build import build_mesh
 from .lv import SurfaceMap
 from .mesh import Mesh
 
-#: ``(origins (..., 3), directions (..., 3)) -> distance (...)``: the largest ``lam`` with
-#: ``origin + lam * direction`` on the surface (where the ray leaves it), in units of the
-#: direction's length; NaN for a ray that misses.
+#: ``(origins (..., 3), directions (..., 3)) -> distance (...)``: the ``lam`` of the first
+#: crossing of the surface at or past the origin, ``origin + lam * direction``, in units of the
+#: direction's length (about 0 for an origin on the surface); NaN for a ray that misses.
 RaySurface = Callable[[np.ndarray, np.ndarray], np.ndarray]
 #: ``level(points (..., 3)) -> (...)``: negative inside a surface, zero on it.
 Level = Callable[[np.ndarray], np.ndarray]
@@ -432,6 +432,7 @@ def biv_surface_blocks(
     lv_layers: Optional[int] = None,
     rv_layers: Optional[int] = None,
     names: Optional[Mapping[str, str]] = None,
+    base_turn: float = 0.25,
 ) -> List[Block]:
     """The blocks of a biventricle with a flat base, between four surfaces.
 
@@ -454,6 +455,9 @@ def biv_surface_blocks(
     mid-depth) set the cells through the walls, by default from their median thickness at the
     base. ``rv_layers`` also sets the cells across the band.
 
+    The free-wall rays follow the LV epicardium's normal and turn into the base plane over the
+    top ``base_turn`` of the height (base to the LV epicardium's apex), so that the base is flat.
+
     Raises:
         ValueError: on bad arguments, an edge not ending on the base, a cavity edge not inside
             the wall edge, a band that is too thin, or a free-wall ray that misses the RV
@@ -461,6 +465,8 @@ def biv_surface_blocks(
     """
     if not size > 0:
         raise ValueError(f"The cell size must be positive, got size={size}")
+    if not 0 < base_turn <= 1:
+        raise ValueError(f"base_turn must be in (0, 1], got {base_turn}")
     if rv_layers is not None and (rv_layers < 2 or rv_layers % 2):
         raise ValueError(f"rv_layers must be even (and at least 2), got {rv_layers}")
     if lv_layers is not None and lv_layers < 1:
@@ -506,7 +512,7 @@ def biv_surface_blocks(
     rim_pts = lv_epi(np.ones(64), np.linspace(0.0, 2 * math.pi, 65)[:-1])
     base_level = float((rim_pts @ b).mean())
     height = base_level - float(lv_epi(np.zeros(1), np.zeros(1))[0] @ b)
-    blend_height = 0.25 * height
+    blend_height = base_turn * height
 
     def ray_direction(p: np.ndarray) -> np.ndarray:
         h = 1e-6

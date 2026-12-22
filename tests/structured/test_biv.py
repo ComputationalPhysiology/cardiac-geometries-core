@@ -310,3 +310,30 @@ def test_biv_ellipsoid_rv_wrapping_around_raises():
 def test_biv_ellipsoid_rv_misfit_names_parameters(over, match):
     with pytest.raises(ValueError, match=match):
         structured.biv_ellipsoid(cell_type="hexahedron", **over)
+
+
+# biv_ellipsoid's default hexahedral nodes, taken before base_turn was added (core 2.2.0)
+DEFAULT_SHAPE = (2598, 3)
+DEFAULT_SUM = -221.05329854699994
+DEFAULT_ABS_SUM = 10646.466661455
+
+
+def test_biv_ellipsoid_nodes_unchanged():
+    mesh = structured.biv_ellipsoid(cell_type="hexahedron")
+    p = np.round(mesh.points, 9)
+    assert p.shape == DEFAULT_SHAPE
+    assert float(p.sum()) == pytest.approx(DEFAULT_SUM, abs=1e-6)
+    assert float(np.abs(p).sum()) == pytest.approx(DEFAULT_ABS_SUM, abs=1e-6)
+
+
+def test_base_turn_default_is_quarter():
+    a = build()
+    b = build(base_turn=0.25)
+    assert np.array_equal(a.points, b.points)
+
+
+def test_base_turn_changes_the_free_wall():
+    a, b = build(), build(base_turn=0.5)
+    assert a.points.shape == b.points.shape
+    assert not np.allclose(a.points, b.points)
+    assert scaled_jacobians(b).min() >= 0.2
