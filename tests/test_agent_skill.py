@@ -35,6 +35,9 @@ needs_gmsh = pytest.mark.skipif(gmsh is None, reason="These cases run gmsh, whic
 import cardiac_geometries_core
 from cardiac_geometries_core import cli
 
+# Every test here checks the agent skill: deselect them all with `pytest -m "not agent_skill"`.
+pytestmark = pytest.mark.agent_skill
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "cardiac-geometries-core"
 OWNER = "ComputationalPhysiology"
