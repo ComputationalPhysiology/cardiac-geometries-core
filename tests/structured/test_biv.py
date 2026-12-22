@@ -2,8 +2,11 @@
 
 import numpy as np
 import pytest
+from _helpers import assert_facets_outward
 
+from cardiac_geometries_core import structured
 from cardiac_geometries_core.structured import biv
+from cardiac_geometries_core.structured.quality import scaled_jacobians
 
 LV_EPI = ((0.0, 0.0, 0.0), (2.2, 2.2, 4.5))
 RV_IN = ((1.0, 0.0, 0.0), (2.8, 1.9, 3.9))
@@ -40,3 +43,86 @@ def test_trace_edge_enclosing_apex_raises():
     epi = biv.ellipsoid_map(*LV_EPI, base_z=1.0)
     with pytest.raises(ValueError, match="encloses the apex"):
         biv.trace_edge(epi, biv.ellipsoid_level((1.0, 0, 0), (2.5, 3.0, 5.0)), theta0=0.0)
+
+
+ROLE_MARKERS = {
+    "LV_ENDO": (2, 1),
+    "SEPTUM": (2, 2),
+    "RV_FREEWALL": (2, 3),
+    "LV_EPI": (2, 4),
+    "RV_EPI": (2, 5),
+    "BASE": (2, 6),
+    "MYOCARDIUM": (3, 1),
+}
+
+
+def default_inputs(**over):
+    """The inputs of biv_surface_blocks for biv_ellipsoid's geometry (its defaults, or ``over``)."""
+    p = dict(base=1.0, lv=(2.2, 2.2, 4.5), lvt=0.5, rv=(3.2, 2.3, 4.3), rvt=0.4, off=1.0) | over
+
+    def sub(r, w):
+        return tuple(x - w for x in r)
+
+    lv_epi = biv.ellipsoid_map((0, 0, 0), p["lv"], p["base"])
+    lv_endo = biv.ellipsoid_map((0, 0, 0), sub(p["lv"], p["lvt"]), p["base"])
+    c = (p["off"], 0, 0)
+    return dict(
+        lv_endo=lv_endo,
+        lv_epi=lv_epi,
+        rv_endo=biv.ellipsoid_ray(c, sub(p["rv"], p["rvt"])),
+        rv_epi=biv.ellipsoid_ray(c, p["rv"]),
+        cavity_edge=biv.trace_edge(lv_epi, biv.ellipsoid_level(c, sub(p["rv"], p["rvt"])), 0.0),
+        wall_edge=biv.trace_edge(lv_epi, biv.ellipsoid_level(c, p["rv"]), 0.0),
+        base_normal=(0, 0, 1),
+    )
+
+
+def build(size=0.4, **kwargs):
+    over = kwargs.pop("over", {})
+    blocks = structured.biv_surface_blocks(**default_inputs(**over), size=size, **kwargs)
+    return structured.assemble(blocks, 1, ROLE_MARKERS)
+
+
+def test_biv_surface_blocks_default():
+    mesh = build()
+    assert {g.name for g in mesh.groups} == set(ROLE_MARKERS)
+    assert scaled_jacobians(mesh).min() >= 0.3
+    assert_facets_outward(mesh)
+    base = mesh.points[np.unique(mesh.group("BASE").entities)]
+    assert np.abs(base[:, 2] - 1.0).max() < 1e-9
+
+
+def test_biv_surface_blocks_layers():
+    a = build(lv_layers=2, rv_layers=2)
+    b = build(lv_layers=4, rv_layers=4)
+    assert len(b.cells) > 1.8 * len(a.cells)
+
+
+def test_odd_rv_layers_raises():
+    with pytest.raises(ValueError, match="rv_layers must be even"):
+        structured.biv_surface_blocks(**default_inputs(), size=0.4, rv_layers=3)
+
+
+def test_cavity_outside_wall_raises():
+    kw = default_inputs()
+    kw["cavity_edge"], kw["wall_edge"] = kw["wall_edge"], kw["cavity_edge"]
+    with pytest.raises(ValueError, match="inside the wall edge"):
+        structured.biv_surface_blocks(**kw, size=0.4)
+
+
+def test_band_too_thin_raises():
+    with pytest.raises(ValueError, match="too thin"):
+        structured.biv_surface_blocks(**default_inputs(rvt=0.01), size=0.4)
+
+
+def test_names_map_roles():
+    names = {
+        "LV_ENDO": "LV",
+        "SEPTUM": "RV",
+        "RV_FREEWALL": "RV",
+        "LV_EPI": "EPI",
+        "RV_EPI": "EPI",
+        "BASE": "BASE",
+    }
+    blocks = structured.biv_surface_blocks(**default_inputs(), size=0.4, names=names)
+    assert {n for b in blocks for n in b.faces.values()} == {"LV", "RV", "EPI", "BASE"}
