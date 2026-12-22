@@ -137,7 +137,6 @@ SWEEP = [
     *[
         {key: value}
         for key, value in [
-            ("off", 0.8),
             ("off", 1.2),
             ("rvt", 0.32),
             ("rvt", 0.48),
@@ -151,12 +150,23 @@ SWEEP = [
         {"rv": tuple(x * f if i == j else x for i, x in enumerate(DEFAULT_RV))}
         for j in range(3)
         for f in (0.8, 1.2)
-        if (j, f) not in ((1, 1.2), (2, 1.2))
+        if (j, f) not in ((0, 1.2), (1, 1.2), (2, 1.2))
     ],
 ]
 # Shapes of the sweep outside the layout's topology: they raise, and are not meshed
 WRAPS = "the RV's outer wall wraps around the LV: the LV epicardium is left in two pieces"
+BEHIND = "the RV's outer wall also covers the LV behind it: the wall edge has a second piece"
 TOPOLOGY_LIMITS = [
+    pytest.param(
+        {"off": 0.8},
+        id="off-x0.8",
+        marks=pytest.mark.xfail(raises=ValueError, strict=True, reason=BEHIND),
+    ),
+    pytest.param(
+        {"rv": (3.84, 2.3, 4.3)},
+        id="rv-x-x1.2",
+        marks=pytest.mark.xfail(raises=ValueError, strict=True, reason=BEHIND),
+    ),
     pytest.param(
         {"lv": (2.2, 1.9, 4.5)},
         id="lv-y-1.9",
@@ -255,6 +265,9 @@ def test_biv_ellipsoid_surface_nodes_on_ellipsoids():
     assert_on("LV", "lv_in")
     assert_on("RV", "rv_in", "lv_out")
     assert_on("EPI", "lv_out", "rv_out")
+    # the outer wall is outside both outer ellipsoids: none of it is buried inside the other one
+    epi = mesh.points[np.unique(mesh.group("EPI").entities)]
+    assert np.all(np.minimum(levels["lv_out"](epi), levels["rv_out"](epi)) > -1e-6)
     base = mesh.points[np.unique(mesh.group("BASE").entities)]
     assert np.abs(base[:, 2] - 1.0).max() < 1e-9
 
@@ -284,3 +297,16 @@ def test_biv_ellipsoid_bad_thickness_raises():
 def test_biv_ellipsoid_rv_wrapping_around_raises():
     with pytest.raises(ValueError, match="rv_radius_y"):
         structured.biv_ellipsoid(cell_type="hexahedron", rv_radius_y=2.76)
+
+
+@pytest.mark.parametrize(
+    "over, match",
+    [
+        ({"rv_offset_x": 0.8}, "rv_offset_x"),  # the RV pokes out behind the LV too
+        ({"lv_radius_x": 1.9}, "lv_radius_x"),
+        ({"lv_radius_y": 1.92}, "rv_radius_y"),  # close to wrapping around: the layout folds
+    ],
+)
+def test_biv_ellipsoid_rv_misfit_names_parameters(over, match):
+    with pytest.raises(ValueError, match=match):
+        structured.biv_ellipsoid(cell_type="hexahedron", **over)

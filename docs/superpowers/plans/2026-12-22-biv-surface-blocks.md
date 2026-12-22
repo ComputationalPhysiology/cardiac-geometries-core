@@ -111,10 +111,12 @@ LV_EPI = ((0.0, 0.0, 0.0), (2.2, 2.2, 4.5))
 RV_IN = ((1.0, 0.0, 0.0), (2.8, 1.9, 3.9))
 RV_OUT = ((1.0, 0.0, 0.0), (3.2, 2.3, 4.3))
 
+
 def test_ellipsoid_ray_exit():
     ray = biv.ellipsoid_ray((1.0, 0.0, 0.0), (2.0, 1.0, 1.0))
     d = ray(np.array([[1.0, 0, 0], [5.0, 0, 0]]), np.array([[1.0, 0, 0], [0, 0, 1.0]]))
     assert d[0] == pytest.approx(2.0) and np.isnan(d[1])
+
 
 def test_ellipsoid_map_base_and_apex():
     m = biv.ellipsoid_map(*LV_EPI, base_z=1.0)
@@ -122,16 +124,18 @@ def test_ellipsoid_map_base_and_apex():
     assert np.allclose(m(np.ones_like(th), th)[:, 2], 1.0)
     assert np.allclose(m(np.zeros(1), np.zeros(1)), [[0, 0, -4.5]])
 
+
 @pytest.mark.parametrize("rv, t_min", [(RV_IN, 0.28), (RV_OUT, 0.17)])
 def test_trace_edge_on_ellipsoids(rv, t_min):
     epi = biv.ellipsoid_map(*LV_EPI, base_z=1.0)
     edge = biv.trace_edge(epi, biv.ellipsoid_level(*rv), theta0=0.0)
     s = np.linspace(0, 1, 201)
     tt = edge(s)
-    assert np.allclose(tt[[0, -1], 0], 1.0)                                  # ends on the base
-    assert tt[0, 1] > 0 > tt[-1, 1]                                          # larger theta first
+    assert np.allclose(tt[[0, -1], 0], 1.0)  # ends on the base
+    assert tt[0, 1] > 0 > tt[-1, 1]  # larger theta first
     assert np.abs(biv.ellipsoid_level(*rv)(epi(tt[:, 0], tt[:, 1]))).max() < 1e-6
-    assert tt[:, 0].min() == pytest.approx(t_min, abs=0.02)                  # the spike's values
+    assert tt[:, 0].min() == pytest.approx(t_min, abs=0.02)  # the spike's values
+
 
 def test_trace_edge_enclosing_apex_raises():
     epi = biv.ellipsoid_map(*LV_EPI, base_z=1.0)
@@ -243,8 +247,16 @@ none.
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-ROLE_MARKERS = {"LV_ENDO": (2, 1), "SEPTUM": (2, 2), "RV_FREEWALL": (2, 3), "LV_EPI": (2, 4),
-                "RV_EPI": (2, 5), "BASE": (2, 6), "MYOCARDIUM": (3, 1)}
+ROLE_MARKERS = {
+    "LV_ENDO": (2, 1),
+    "SEPTUM": (2, 2),
+    "RV_FREEWALL": (2, 3),
+    "LV_EPI": (2, 4),
+    "RV_EPI": (2, 5),
+    "BASE": (2, 6),
+    "MYOCARDIUM": (3, 1),
+}
+
 
 def default_inputs(**over):  # biv_ellipsoid's defaults
     p = dict(base=1.0, lv=(2.2, 2.2, 4.5), lvt=0.5, rv=(3.2, 2.3, 4.3), rvt=0.4, off=1.0) | over
@@ -253,30 +265,42 @@ def default_inputs(**over):  # biv_ellipsoid's defaults
     lv_endo = biv.ellipsoid_map((0, 0, 0), sub(p["lv"], p["lvt"]), p["base"])
     c = (p["off"], 0, 0)
     return dict(
-        lv_endo=lv_endo, lv_epi=lv_epi,
-        rv_endo=biv.ellipsoid_ray(c, sub(p["rv"], p["rvt"])), rv_epi=biv.ellipsoid_ray(c, p["rv"]),
+        lv_endo=lv_endo,
+        lv_epi=lv_epi,
+        rv_endo=biv.ellipsoid_ray(c, sub(p["rv"], p["rvt"])),
+        rv_epi=biv.ellipsoid_ray(c, p["rv"]),
         cavity_edge=biv.trace_edge(lv_epi, biv.ellipsoid_level(c, sub(p["rv"], p["rvt"])), 0.0),
         wall_edge=biv.trace_edge(lv_epi, biv.ellipsoid_level(c, p["rv"]), 0.0),
         base_normal=(0, 0, 1),
     )
 
+
 def test_biv_surface_blocks_default():
-    mesh = structured.assemble(structured.biv_surface_blocks(**default_inputs(), size=0.4), 1, ROLE_MARKERS)
+    mesh = structured.assemble(
+        structured.biv_surface_blocks(**default_inputs(), size=0.4), 1, ROLE_MARKERS
+    )
     assert {g.name for g in mesh.groups} == set(ROLE_MARKERS)
     assert scaled_jacobians(mesh).min() >= 0.3
     assert_facets_outward(mesh)
     base = mesh.points[np.unique(mesh.group("BASE").entities)]
     assert np.abs(base[:, 2] - 1.0).max() < 1e-9
 
+
 def test_biv_surface_blocks_layers():
     kw = default_inputs()
-    a = structured.assemble(structured.biv_surface_blocks(**kw, size=0.4, lv_layers=2, rv_layers=2), 1, ROLE_MARKERS)
-    b = structured.assemble(structured.biv_surface_blocks(**kw, size=0.4, lv_layers=4, rv_layers=4), 1, ROLE_MARKERS)
+    a = structured.assemble(
+        structured.biv_surface_blocks(**kw, size=0.4, lv_layers=2, rv_layers=2), 1, ROLE_MARKERS
+    )
+    b = structured.assemble(
+        structured.biv_surface_blocks(**kw, size=0.4, lv_layers=4, rv_layers=4), 1, ROLE_MARKERS
+    )
     assert len(b.cells) > 1.8 * len(a.cells)
+
 
 def test_odd_rv_layers_raises():
     with pytest.raises(ValueError, match="rv_layers must be even"):
         structured.biv_surface_blocks(**default_inputs(), size=0.4, rv_layers=3)
+
 
 def test_cavity_outside_wall_raises():
     kw = default_inputs()
@@ -284,12 +308,21 @@ def test_cavity_outside_wall_raises():
     with pytest.raises(ValueError, match="inside the wall edge"):
         structured.biv_surface_blocks(**kw, size=0.4)
 
+
 def test_band_too_thin_raises():
     with pytest.raises(ValueError, match="too thin"):
         structured.biv_surface_blocks(**default_inputs(rvt=0.01), size=0.4)
 
+
 def test_names_map_roles():
-    names = {"LV_ENDO": "LV", "SEPTUM": "RV", "RV_FREEWALL": "RV", "LV_EPI": "EPI", "RV_EPI": "EPI", "BASE": "BASE"}
+    names = {
+        "LV_ENDO": "LV",
+        "SEPTUM": "RV",
+        "RV_FREEWALL": "RV",
+        "LV_EPI": "EPI",
+        "RV_EPI": "EPI",
+        "BASE": "BASE",
+    }
     blocks = structured.biv_surface_blocks(**default_inputs(), size=0.4, names=names)
     assert {n for b in blocks for n in b.faces.values()} == {"LV", "RV", "EPI", "BASE"}
 ```
@@ -349,15 +382,36 @@ If its geometry really breaks a design assumption, mark it `xfail` with that rea
 - [ ] **Step 1: Write the failing test**
 
 ```python
-SWEEP = [{}, {"rvt": 0.3}, *[{k: v} for k, v in [
-    ("off", 0.8), ("off", 1.2), ("rvt", 0.32), ("rvt", 0.48), ("lvt", 0.4), ("lvt", 0.6),
-    ("base", 0.0), ("base", 2.0), ("lv", (2.2, 1.9, 4.5))]],
-    *[{"rv": tuple(x * f if i == j else x for i, x in enumerate((3.2, 2.3, 4.3)))}
-      for j in range(3) for f in (0.8, 1.2)]]
+SWEEP = [
+    {},
+    {"rvt": 0.3},
+    *[
+        {k: v}
+        for k, v in [
+            ("off", 0.8),
+            ("off", 1.2),
+            ("rvt", 0.32),
+            ("rvt", 0.48),
+            ("lvt", 0.4),
+            ("lvt", 0.6),
+            ("base", 0.0),
+            ("base", 2.0),
+            ("lv", (2.2, 1.9, 4.5)),
+        ]
+    ],
+    *[
+        {"rv": tuple(x * f if i == j else x for i, x in enumerate((3.2, 2.3, 4.3)))}
+        for j in range(3)
+        for f in (0.8, 1.2)
+    ],
+]
+
 
 @pytest.mark.parametrize("over", SWEEP, ids=str)
 def test_biv_surface_blocks_sweep(over):
-    mesh = structured.assemble(structured.biv_surface_blocks(**default_inputs(**over), size=0.4), 1, ROLE_MARKERS)
+    mesh = structured.assemble(
+        structured.biv_surface_blocks(**default_inputs(**over), size=0.4), 1, ROLE_MARKERS
+    )
     assert scaled_jacobians(mesh).min() >= 0.2
 ```
 
@@ -429,34 +483,52 @@ def biv_ellipsoid(
 def myocardium_volume(p, n=2_000_000):  # fixed-seed Monte Carlo of the gmsh model's solid
     ...  # inside (LV outer ∪ RV outer), outside LV inner, outside (RV inner minus LV outer), z < base
 
+
 def hex_volume(mesh):  # 5-tetrahedra split of each hexahedron (as in the spike's check.py)
     ...
+
 
 def test_biv_ellipsoid_hex_default():
     start = time.perf_counter()
     mesh = structured.biv_ellipsoid(cell_type="hexahedron")
     assert time.perf_counter() - start < 10  # "a few seconds"
     assert [(g.name, g.dim, g.tag) for g in mesh.groups] == [
-        ("EPI", 2, 1), ("BASE", 2, 2), ("LV", 2, 3), ("RV", 2, 4), ("Myocardium", 3, 1)]
+        ("EPI", 2, 1),
+        ("BASE", 2, 2),
+        ("LV", 2, 3),
+        ("RV", 2, 4),
+        ("Myocardium", 3, 1),
+    ]
     assert scaled_jacobians(mesh).min() >= 0.3
     assert hex_volume(mesh) == pytest.approx(myocardium_volume({}), rel=0.01)
 
+
 def test_biv_ellipsoid_surface_nodes_on_ellipsoids():
     mesh = structured.biv_ellipsoid(cell_type="hexahedron")
-    on = lambda name, *ells: ...  # every node of the group is within 1e-6 of one of the levels, or on the base
-    on("LV", LV_ENDO); on("RV", RV_IN, LV_EPI); on("EPI", LV_EPI, RV_OUT)
+    on = lambda name, *ells: (
+        ...
+    )  # every node of the group is within 1e-6 of one of the levels, or on the base
+    on("LV", LV_ENDO)
+    on("RV", RV_IN, LV_EPI)
+    on("EPI", LV_EPI, RV_OUT)
+
 
 def test_biv_ellipsoid_order_2():
     mesh = structured.biv_ellipsoid(cell_type="hexahedron", order=2)
-    check_conforming(mesh); assert scaled_jacobians(mesh).min() > 0
+    check_conforming(mesh)
+    assert scaled_jacobians(mesh).min() > 0
+
 
 def test_biv_ellipsoid_tetrahedra():
     mesh = structured.biv_ellipsoid(cell_type="tetrahedron")
-    assert mesh.cell_type == "tetrahedron"; check_conforming(mesh)
+    assert mesh.cell_type == "tetrahedron"
+    check_conforming(mesh)
+
 
 def test_biv_ellipsoid_rv_under_apex_raises():
     with pytest.raises(ValueError, match="under the LV apex"):
         structured.biv_ellipsoid(cell_type="hexahedron", rv_radius_z=6.0)
+
 
 def test_biv_ellipsoid_bad_thickness_raises():
     with pytest.raises(ValueError, match="rv_wall_thickness"):
@@ -524,11 +596,19 @@ git commit -m "structured: biv_ellipsoid, the BiV ellipsoid in hexahedra"
 def test_biv_ellipsoid_hex_writes_msh(tmp_path):
     path = cgc.biv_ellipsoid(tmp_path / "biv.msh", cell_type="hexahedron")
     groups = read_msh_groups(path)  # use whatever helper this file already uses for .msh groups
-    assert groups == {("EPI", 2, 1), ("BASE", 2, 2), ("LV", 2, 3), ("RV", 2, 4), ("Myocardium", 3, 1)}
+    assert groups == {
+        ("EPI", 2, 1),
+        ("BASE", 2, 2),
+        ("LV", 2, 3),
+        ("RV", 2, 4),
+        ("Myocardium", 3, 1),
+    }
+
 
 def test_biv_ellipsoid_hex_with_gmsh_backend_raises():
     with pytest.raises(ValueError, match="needs mesh_backend='numpy'"):
         cgc.biv_ellipsoid("x.msh", cell_type="hexahedron", mesh_backend="gmsh")
+
 
 # tests/test_cli.py
 def test_biv_ellipsoid_cli_hex(tmp_path):

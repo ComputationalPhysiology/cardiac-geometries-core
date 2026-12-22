@@ -169,10 +169,13 @@ reaches under the LV apex, or an RV cavity that does not reach the base.
   ±20%, base cut between `z = 0` and `z = 2`);
 - at least **0.3** on the defaults, which the spike reached.
 
-As built: 14 shapes of the sweep pass (worst 0.237, defaults 0.320). Three break the topology
+As built: 12 shapes of the sweep pass (worst 0.237, defaults 0.320). Five break the topology
 and raise instead: the RV's y radius ×1.2 and an LV y radius of 1.9 (the RV's outer wall wraps
-around the LV, leaving the LV epicardium in two pieces), and the RV's z radius ×1.2 (it reaches
-under the LV apex). Shapes just short of wrapping around build at 0.13 to 0.19.
+around the LV, leaving the LV epicardium in two pieces); the RV's z radius ×1.2 (it reaches under
+the LV apex); and an RV offset of 0.8 or the RV's x radius ×1.2 (the RV's outer wall also covers
+the LV behind it, so the wall edge has a second piece). `biv_surface_blocks` checks for that
+second piece, and `biv_ellipsoid` names the RV placement parameters when the layout fails or the
+mesh folds. Shapes just short of wrapping around build at 0.13 to 0.19.
 
 **Dependencies:** no new ones. numpy and scipy only, as the rest of `structured`; scipy is already
 used for root finding.

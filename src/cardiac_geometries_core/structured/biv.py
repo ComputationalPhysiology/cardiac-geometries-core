@@ -583,6 +583,21 @@ def biv_surface_blocks(
         n_edge - 2 * k,
     )
 
+    # the LV epicardium outside the wall edge must be outside the RV epicardium: a node inside
+    # it (reached by a ray both forwards and backwards) means a second piece of the wall edge
+    for map2, n, _ in rest.values():
+        grid = np.meshgrid(*(np.linspace(0.0, 1.0, k + 1)[1:-1] for k in n), indexing="ij")
+        p = map2(*grid).reshape(-1, 2)
+        if len(p) == 0:
+            continue
+        s, d = epi_xy(p), ray_direction(p)
+        forward, backward = rv_epi(s, d), rv_epi(s, -d)
+        if np.any((forward > 1e-6 * size) & (backward > 1e-6 * size)):
+            raise ValueError(
+                "the RV epicardium also covers the LV epicardium outside the wall edge: the wall "
+                "edge has a second piece (e.g. the RV's outer wall also pokes out behind the LV)"
+            )
+
     def band_r(v):  # rv_layers cells across the band, half on each side of JUNCTION_SPLIT
         v = np.asarray(v, dtype=np.float64)
         r1 = JUNCTION_SPLIT
@@ -815,4 +830,12 @@ def biv_ellipsoid(
         )
     except ValueError as e:
         raise ValueError(f"The RV does not fit the BiV layout ({_RV_PLACEMENT}): {e}") from e
-    return build_mesh(blocks, cell_type, order, BIV_MARKERS)
+    try:
+        return build_mesh(blocks, cell_type, order, BIV_MARKERS)
+    except ValueError as e:
+        if "folds over" not in str(e):
+            raise
+        raise ValueError(
+            f"The RV does not fit the BiV layout ({_RV_PLACEMENT}): the mesh folds, which happens "
+            f"when the RV's outer wall nearly wraps around the LV: {e}"
+        ) from e
