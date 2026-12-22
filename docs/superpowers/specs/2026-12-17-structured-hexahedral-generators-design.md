@@ -57,7 +57,7 @@ A gmsh-free module builds structured meshes from block layouts mapped onto analy
 | `cylinder_racetrack`, `cylinder_D_shaped`, `cylinder_cut` | **numpy** (was gmsh), see "Fallback" below; gmsh with `mesher="gmsh"` | numpy |
 | `lv_ellipsoid`, `lv_ellipsoid_flat_base`, `prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`, `create_benchmark_geometry_land15` | gmsh, unchanged; numpy with `mesher="numpy"` | numpy |
 | `lv_ellipsoid_2D` | gmsh, unchanged; numpy with `mesher="numpy"` | numpy (quadrilaterals) |
-| `biv_ellipsoid` | gmsh, unchanged | not available (split route in piece 1) |
+| `biv_ellipsoid` | gmsh, unchanged | not available (split route in piece 1) (superseded by `2026-12-22-biv-surface-blocks-design.md`) |
 | `slab_in_bath` | gmsh, **deprecated** | not available |
 
 - **New arguments:**
@@ -138,7 +138,8 @@ A gmsh-free module builds structured meshes from block layouts mapped onto analy
 ## Non-goals
 
 - `biv_ellipsoid` in hexahedra. Two intersecting ellipsoids need the same junction treatment as the UKB
-  BiV (piece 4). The split route in cardiac-geometriesx covers it.
+  BiV (piece 4). The split route in cardiac-geometriesx covers it. (Superseded by
+  `2026-12-22-biv-surface-blocks-design.md`.)
 - Any work on `slab_in_bath` beyond the deprecation.
 - Switching the LV generators' default to numpy. That happens after the paper.
 - Unstructured or hex-dominant meshing of arbitrary shapes.

@@ -40,7 +40,7 @@ way to run it, and builds and checks the mesh.
 See the section "Using cardiac-geometries-core with an AI agent" below.
 
 ## Hexahedral meshes and the backend
-Every 3D generator except `biv_ellipsoid` and `slab_in_bath` takes a `cell_type` (`"tetrahedron"`, the default, or `"hexahedron"`; `"quadrilateral"` or `"triangle"` for `lv_ellipsoid_2D`) and a `mesh_backend` (`"numpy"` or `"gmsh"`), with `--cell-type` (`tet` or `hex`) and `--mesh-backend` on the command line. For example, a structured hexahedral LV
+Every 3D generator except `slab_in_bath` takes a `cell_type` (`"tetrahedron"`, the default, or `"hexahedron"`; `"quadrilateral"` or `"triangle"` for `lv_ellipsoid_2D`) and a `mesh_backend` (`"numpy"` or `"gmsh"`), with `--cell-type` (`tet` or `hex`) and `--mesh-backend` on the command line. For example, a structured hexahedral LV
 ```
 geo lv-ellipsoid lv-hex.msh --cell-type hex
 ```
@@ -52,11 +52,11 @@ The numpy backend builds structured meshes without gmsh (orders 1 and 2). Asking
 | `cylinder`, `cylinder_elliptical`, `cylinder_racetrack`, `cylinder_D_shaped`, `cylinder_cut` | numpy | gmsh with `mesh_backend="gmsh"` |
 | `lv_ellipsoid`, `lv_ellipsoid_flat_base`, `prolate_lv_ellipsoid`, `prolate_lv_ellipsoid_flat_base`, `create_benchmark_geometry_land15` | gmsh | numpy with `mesh_backend="numpy"` (or `cell_type="hexahedron"`) |
 | `lv_ellipsoid_2D` | gmsh | numpy with `mesh_backend="numpy"` (or `cell_type="quadrilateral"`) |
-| `biv_ellipsoid` | gmsh | none |
+| `biv_ellipsoid` | gmsh | numpy with `mesh_backend="numpy"` (or `cell_type="hexahedron"`) |
 
 `slab_in_bath` is deprecated and will be removed.
 
-The building blocks of the numpy backend are public for downstream mesh builders: `cardiac_geometries_core.structured.assemble` and `Block` merge blocks of hexahedra into one conforming mesh, and `check_conforming`, `check_facets_outward`, `scaled_jacobians`, `corner_scaled_jacobians` and `jacobian_determinants` check the result. `lv_surface_blocks` gives the blocks of the LV layout (4 wall blocks and an O-grid apex cap) between any two surfaces given as maps `(t, theta) -> points`, for example surfaces fitted to data.
+The building blocks of the numpy backend are public for downstream mesh builders: `cardiac_geometries_core.structured.assemble` and `Block` merge blocks of hexahedra into one conforming mesh, and `check_conforming`, `check_facets_outward`, `scaled_jacobians`, `corner_scaled_jacobians` and `jacobian_determinants` check the result. `lv_surface_blocks` gives the blocks of the LV layout (4 wall blocks and an O-grid apex cap) between any two surfaces given as maps `(t, theta) -> points`, for example surfaces fitted to data. `biv_surface_blocks` gives the blocks of the BiV layout (the LV wall, the RV free wall and the junction between them, with a flat base) from two LV surface maps, the RV's inner and outer surfaces as ray casts, and the two curves on the LV epicardium where the RV cavity and the RV's outer wall meet it.
 
 ## Higher order meshes
 All geometries can be created with elements of higher order, using the `--order` option on the command line or the `order` argument in python, e.g

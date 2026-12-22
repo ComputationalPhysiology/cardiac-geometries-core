@@ -37,8 +37,8 @@ mesh_backend_option = click.option(
     type=click.Choice(["numpy", "gmsh"]),
     help=(
         "Which backend to use: numpy (structured, no gmsh needed) or gmsh. "
-        "Default: numpy for the slab and the cylinders, gmsh for the LV; numpy whenever "
-        "--cell-type is hex."
+        "Default: numpy for the slab and the cylinders, gmsh for the LV and the BiV; numpy "
+        "whenever --cell-type is hex."
     ),
 )
 
@@ -445,6 +445,8 @@ def lv_ellipsoid_2D(
     help="Order of the mesh elements",
     show_default=True,
 )
+@cell_type_option
+@mesh_backend_option
 @clean_errors
 def biv_ellipsoid(
     outname: Path,
@@ -462,6 +464,8 @@ def biv_ellipsoid(
     rv_radius_z: float = 4.0,
     verbose: bool = False,
     order: int = 1,
+    cell_type: str = "tetrahedron",
+    mesh_backend: typing.Optional[str] = None,
 ):
     from .biv_ellipsoid import biv_ellipsoid
 
@@ -484,6 +488,8 @@ def biv_ellipsoid(
         rv_radius_z=rv_radius_z,
         verbose=verbose,
         order=order,
+        cell_type=cell_type,
+        mesh_backend=mesh_backend,
     )
 
 

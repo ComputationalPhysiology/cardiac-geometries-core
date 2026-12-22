@@ -63,7 +63,6 @@ def _classify_point(
     return category
 
 
-@utils.gmsh_session
 def biv_ellipsoid(
     mesh_name: str | Path = "",
     char_length: float = 0.4,  # cm
@@ -80,7 +79,9 @@ def biv_ellipsoid(
     rv_radius_z: float = 4.3,
     verbose: bool = False,
     order: int = 1,
-):
+    cell_type: str = "tetrahedron",
+    mesh_backend: str | None = None,
+) -> Path:
     """Create an idealized BiV geometry
 
     Parameters
@@ -113,8 +114,17 @@ def biv_ellipsoid(
         Radius of the right ventricle in the z-direction, by default 4.3
     verbose : bool, optional
         Whether to print verbose output from gmsh, by default False
+        (only used with mesh_backend="gmsh")
     order : int, optional
-        Order of the mesh elements, by default 1
+        Order of the mesh elements, by default 1. The numpy backend supports 1 and 2;
+        mesh_backend="gmsh" also higher orders.
+    cell_type : str, optional
+        "tetrahedron" or "hexahedron", by default "tetrahedron"
+    mesh_backend : str, optional
+        "gmsh" (unstructured tetrahedra; the default) or "numpy" (structured, no gmsh
+        needed). Hexahedra need "numpy". The numpy backend uses ``char_length`` as its cell
+        size and ignores ``box_size``; it needs the RV to fit its layout (see
+        :func:`cardiac_geometries_core.structured.biv_ellipsoid`).
 
     Returns
     -------
@@ -125,7 +135,70 @@ def biv_ellipsoid(
     ------
     RuntimeError
         If mesh generation fails.
+    ValueError
+        With mesh_backend="numpy", if the dimensions are bad or the RV does not fit the layout.
     """
+    cell_type, mesh_backend = utils.resolve_mesh_backend(
+        cell_type, mesh_backend, default="gmsh", tdim=3, order=order
+    )
+    if mesh_backend == "gmsh":
+        return _biv_ellipsoid_gmsh(
+            mesh_name=mesh_name,
+            char_length=char_length,
+            base_cut_z=base_cut_z,
+            box_size=box_size,
+            rv_wall_thickness=rv_wall_thickness,
+            lv_wall_thickness=lv_wall_thickness,
+            rv_offset_x=rv_offset_x,
+            lv_radius_x=lv_radius_x,
+            lv_radius_y=lv_radius_y,
+            lv_radius_z=lv_radius_z,
+            rv_radius_x=rv_radius_x,
+            rv_radius_y=rv_radius_y,
+            rv_radius_z=rv_radius_z,
+            verbose=verbose,
+            order=order,
+        )
+
+    from .structured import biv_ellipsoid as structured_biv_ellipsoid, write_msh
+
+    mesh = structured_biv_ellipsoid(
+        char_length=char_length,
+        base_cut_z=base_cut_z,
+        rv_wall_thickness=rv_wall_thickness,
+        lv_wall_thickness=lv_wall_thickness,
+        rv_offset_x=rv_offset_x,
+        lv_radius_x=lv_radius_x,
+        lv_radius_y=lv_radius_y,
+        lv_radius_z=lv_radius_z,
+        rv_radius_x=rv_radius_x,
+        rv_radius_y=rv_radius_y,
+        rv_radius_z=rv_radius_z,
+        cell_type=cell_type,
+        order=order,
+    )
+    return write_msh(mesh, utils.handle_mesh_name(mesh_name))
+
+
+@utils.gmsh_session
+def _biv_ellipsoid_gmsh(
+    mesh_name: str | Path = "",
+    char_length: float = 0.4,  # cm
+    base_cut_z: float = 1.0,
+    box_size: float = 20.0,  # Size of the cutting box
+    rv_wall_thickness: float = 0.4,  # cm
+    lv_wall_thickness: float = 0.5,  # cm
+    rv_offset_x: float = 1.0,
+    lv_radius_x: float = 2.2,
+    lv_radius_y: float = 2.2,
+    lv_radius_z: float = 4.5,
+    rv_radius_x: float = 3.2,
+    rv_radius_y: float = 2.3,
+    rv_radius_z: float = 4.3,
+    verbose: bool = False,
+    order: int = 1,
+):
+    """The gmsh path of :func:`biv_ellipsoid` (unchanged from before the numpy backend)."""
     gmsh = utils.require_gmsh()
     path = utils.handle_mesh_name(mesh_name=mesh_name)
     if not verbose:
