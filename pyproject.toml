@@ -70,6 +70,9 @@ test = "pytest"
 [tool.pytest.ini_options]
 addopts = "--cov=cardiac_geometries_core --cov-report html --cov-report xml --cov-report term-missing -v"
 testpaths = ["tests"]
+markers = [
+    "agent_skill: tests of the agent skill in plugins/ (deselect with '-m \"not agent_skill\"')",
+]
 
 [tool.isort]
 profile = "black"
