@@ -14,7 +14,8 @@ urls = {Homepage = "https://github.com/ComputationalPhysiology/cardiac-geometrie
 requires-python = ">=3.8"
 dependencies = [
     "numpy",
-    "rich-click"
+    "rich-click",
+    "scipy",
 ]
 
 [project.readme]
