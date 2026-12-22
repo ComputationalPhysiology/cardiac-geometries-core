@@ -51,8 +51,9 @@ It took two tuning steps, below, that a real version must replace with rules.
 - **Orders above 2.** These follow the numpy backend's limit; order 3 raises as it does today.
 - **`biv_ellipsoid` shapes outside the layout's topology** (see Constraints). These raise; they
   are not meshed some other way.
-- **The CLI's different defaults.** The CLI's `biv_ellipsoid` defaults (RV offset 1.4, other radii)
-  differ from the function's. This is noted, not changed.
+- **The CLI's defaults.** (Corrected while planning: the CLI's options match the function's
+  defaults except `--rv-wall-thickness` 0.3 and `--char-length` 0.5; only the command function's
+  unused signature defaults, such as an RV offset of 1.4, differ. Nothing is changed.)
 
 ## Anti-goals
 
@@ -163,10 +164,15 @@ reaches under the LV apex, or an RV cavity that does not reach the base.
 
 **Quality bar:**
 - `assemble` and `check_facets_outward` pass;
-- the worst scaled Jacobian is at least **0.2** on the default `biv_ellipsoid`, the CLI's defaults
-  and a sweep of shapes around them (RV offset, RV radii and wall thicknesses each varied by ±20%,
-  base cut between `z = 0` and `z = 2`);
+- the worst scaled Jacobian is at least **0.2** on the default `biv_ellipsoid`, the CLI's RV wall
+  of 0.3 and a sweep of shapes around them (RV offset, RV radii and wall thicknesses each varied by
+  ±20%, base cut between `z = 0` and `z = 2`);
 - at least **0.3** on the defaults, which the spike reached.
+
+As built: 14 shapes of the sweep pass (worst 0.237, defaults 0.320). Three break the topology
+and raise instead: the RV's y radius ×1.2 and an LV y radius of 1.9 (the RV's outer wall wraps
+around the LV, leaving the LV epicardium in two pieces), and the RV's z radius ×1.2 (it reaches
+under the LV apex). Shapes just short of wrapping around build at 0.13 to 0.19.
 
 **Dependencies:** no new ones. numpy and scipy only, as the rest of `structured`; scipy is already
 used for root finding.
