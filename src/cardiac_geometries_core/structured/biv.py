@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy.optimize import brentq
+from scipy.spatial import cKDTree
 
 from .blocks import Block, cells_along
 from .lv import SurfaceMap
@@ -108,34 +109,42 @@ def ellipsoid_map(centre: Sequence[float], radii: Sequence[float], base_z: float
     return surface
 
 
-#: Rays cast from the centre of the inside region to trace an edge.
-N_RAYS = 2000
-#: Samples along each ray to find (and count) its crossings.
-N_SAMPLES = 200
+#: Step of the contour following that traces an edge, in disc units (the base rim has radius 1).
+TRACE_STEP = 4e-3
+#: Give up tracing an edge after this many steps.
+MAX_TRACE_STEPS = 20000
 
 
 def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
     """The curve on ``surface`` where ``level`` changes sign, around the meridian ``theta0``.
 
     The *inside* (``level < 0``) is the region around ``theta0`` at the base. It must reach the
-    base on both sides of ``theta0``, be star-shaped from a point on the ``theta0`` meridian
-    (halfway between where the meridian crosses the curve and the base) and leave out the apex.
+    base on both sides of ``theta0`` and leave out the apex; its edge is followed from one end
+    on the base to the other, in disc coordinates ``(X, Y) = t (cos theta, sin theta)``.
 
     Raises:
-        ValueError: if the inside does not cross the base, encloses the apex, or is not
-            star-shaped.
+        ValueError: if the inside does not cross the base, encloses the apex, or its edge does
+            not come back to the base at its other end or crosses itself.
     """
 
-    def to_disc(t, theta):  # rotated so that theta0 lies along +X
-        return np.stack([t * np.cos(theta - theta0), t * np.sin(theta - theta0)], axis=-1)
-
-    def from_disc(p):
+    def from_disc(p):  # disc coordinates rotated so that theta0 lies along +X
         t = np.hypot(p[..., 0], p[..., 1])
         return t, np.arctan2(p[..., 1], p[..., 0]) + theta0
 
     def g(p):  # the level on the surface at disc points p (..., 2)
         t, theta = from_disc(p)
         return level(surface(t, theta))
+
+    def grad(p):
+        h = 1e-7
+        ex, ey = np.array([h, 0.0]), np.array([0.0, h])
+        return np.stack([g(p + ex) - g(p - ex), g(p + ey) - g(p - ey)], axis=-1) / (2 * h)
+
+    def correct(p, steps=2):  # Newton along the gradient, back onto the curve
+        for _ in range(steps):
+            n = grad(p)
+            p = p - (g(p) / (n * n).sum(axis=-1))[..., None] * n
+        return p
 
     def rim(phi):
         return np.stack([np.cos(phi), np.sin(phi)], axis=-1)
@@ -152,42 +161,42 @@ def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
         k = outside[0]
         ends.append(sign * brentq(lambda a: g(rim(np.array(sign * a))), phis[k - 1], phis[k]))
     phi_hi, phi_lo = ends  # phi_hi > 0 > phi_lo
-
-    # the meridian theta0 from the base to the apex
     if g(np.zeros(2)) < 0:
         raise ValueError("The region encloses the apex")
-    ts = np.linspace(1.0, 0.0, 2001)
-    meridian = g(np.stack([ts, np.zeros_like(ts)], axis=-1))
-    k = np.flatnonzero(meridian >= 0)[0]
-    t_cross = brentq(lambda t: g(np.array([t, 0.0])), ts[k], ts[k - 1])
-    centre = np.array([0.5 * (1.0 + t_cross), 0.0])
 
-    # rays from the centre, from the phi_hi end around through the apex side to the phi_lo end
-    a_hi = math.atan2(*(rim(np.array(phi_hi)) - centre)[::-1])
-    a_lo = math.atan2(*(rim(np.array(phi_lo)) - centre)[::-1]) % (2 * math.pi)
-    angles = np.linspace(a_hi, a_lo, N_RAYS + 2)[1:-1]
-    directions = rim(angles)
-    b = directions @ centre
-    s_rim = -b + np.sqrt(b * b - (centre @ centre - 1.0))
-    s = s_rim[:, None] * np.linspace(0.0, 1.0, N_SAMPLES)[None, :]
-    values = g(centre + s[..., None] * directions[:, None, :])
-    crossings = np.diff(np.signbit(values).astype(np.int8), axis=1)  # -1: inside -> outside
-    n_cross = np.count_nonzero(crossings, axis=1)
-    keep = n_cross == 1
-    edge = 0.02 * N_RAYS  # rays grazing the base near the ends may miss the curve
-    missing = np.flatnonzero(~keep)
-    if np.any(n_cross > 1) or np.any((missing > edge) & (missing < N_RAYS - 1 - edge)):
+    # follow the edge from the phi_hi end into the disc until it leaves through the base again
+    p = rim(np.array(phi_hi))
+    n = grad(p)
+    direction = np.array([-n[1], n[0]])
+    if direction @ p > 0:  # into the disc
+        direction = -direction
+    points = [p]
+    for _ in range(MAX_TRACE_STEPS):
+        n = grad(p)
+        tangent = np.array([-n[1], n[0]]) / np.linalg.norm(n)
+        if tangent @ direction < 0:
+            tangent = -tangent
+        q = correct(p + TRACE_STEP * tangent)
+        if q @ q >= 1.0:
+            break
+        points.append(q)
+        direction, p = tangent, q
+    else:
+        raise ValueError(f"The edge does not come back to the base within {MAX_TRACE_STEPS} steps")
+    phi_exit = math.atan2(q[1], q[0])
+    if abs(phi_exit - phi_lo) > 10 * TRACE_STEP:
         raise ValueError(
-            "The region is not star-shaped from a point on the theta0 meridian: "
-            "a ray from it crosses the edge twice or not at all"
+            f"The edge comes back to the base at theta={phi_exit + theta0:.3f}, not at its other "
+            f"end theta={phi_lo + theta0:.3f}: the region crosses the base more than twice"
         )
-    points = []
-    for i in np.flatnonzero(keep):
-        j = int(np.flatnonzero(crossings[i])[0])
-        d = directions[i]
-        root = brentq(lambda x: g(centre + x * d), s[i, j], s[i, j + 1], xtol=1e-14)
-        points.append(centre + root * d)
-    disc = np.array([rim(np.array(phi_hi))] + points + [rim(np.array(phi_lo))])
+    disc = np.array(points + [rim(np.array(phi_lo))])
+    # two arms of the edge meeting (at a saddle of the level) means the inside wraps around
+    pairs = cKDTree(disc).query_pairs(r=1.5 * TRACE_STEP, output_type="ndarray")
+    if np.any(np.abs(pairs[:, 0] - pairs[:, 1]) > 3):
+        raise ValueError(
+            "The edge crosses itself: the inside wraps around the surface and leaves the outside "
+            "in more than one piece"
+        )
 
     xyz = surface(*from_disc(disc))
     arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(xyz, axis=0), axis=1))])
@@ -196,19 +205,7 @@ def trace_edge(surface: SurfaceMap, level: Level, theta0: float) -> EdgeCurve:
 
     def evaluate(sigma: np.ndarray) -> np.ndarray:
         p = np.stack([np.interp(sigma, sig, disc[:, 0]), np.interp(sigma, sig, disc[:, 1])], -1)
-        # Newton along the ray from the centre: back onto the curve, off the chords
-        d = p - centre
-        r = np.linalg.norm(d, axis=-1, keepdims=True)
-        d = d / r
-        x = r[..., 0]
-        h = 1e-7
-        for _ in range(3):
-            q = centre + x[..., None] * d
-            f0 = g(q)
-            df = (g(centre + (x + h)[..., None] * d) - g(centre + (x - h)[..., None] * d)) / (2 * h)
-            x = x - f0 / df
-        p = centre + x[..., None] * d
-        t, theta = from_disc(p)
+        t, theta = from_disc(correct(p, steps=3))  # off the chords, onto the curve
         # the ends lie on the base exactly
         t = np.where((sigma <= 0) | (sigma >= 1), 1.0, np.minimum(t, 1.0))
         theta = np.where(sigma <= 0, phi_hi + theta0, np.where(sigma >= 1, phi_lo + theta0, theta))
@@ -592,7 +589,9 @@ def biv_surface_blocks(
     def band_at(sigma, r) -> np.ndarray:
         a, c = cavity_edge(sigma), wall_edge(sigma)
         r = np.asarray(r, dtype=np.float64)
-        return _xy((1 - r) * a[..., 0] + r * c[..., 0], (1 - r) * a[..., 1] + r * c[..., 1])
+        # the short way round from the cavity edge's theta to the wall edge's
+        dtheta = (c[..., 1] - a[..., 1] + math.pi) % (2 * math.pi) - math.pi
+        return _xy((1 - r) * a[..., 0] + r * c[..., 0], a[..., 1] + r * dtheta)
 
     def face(role):
         return names[role]
@@ -656,7 +655,9 @@ def biv_surface_blocks(
             snap = (1 - s) * (wall_pt - ends[0]) + s * (top - ends[1])
             return x + lam[..., None] * d + snap
 
-        centre = (on_band(0.0) + wall_pt + top) / 3
+        # the mean of the curved sides' midpoints: the centroid for a flat triangle, and it
+        # follows the band where the LV epicardium bulges between the edges
+        centre = (on_band(0.5) + on_ray(0.5) + on_rv_epi(0.5)) / 3
         return on_band, on_ray, on_rv_epi, centre
 
     r1 = JUNCTION_SPLIT

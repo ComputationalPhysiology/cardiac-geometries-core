@@ -126,3 +126,55 @@ def test_names_map_roles():
     }
     blocks = structured.biv_surface_blocks(**default_inputs(), size=0.4, names=names)
     assert {n for b in blocks for n in b.faces.values()} == {"LV", "RV", "EPI", "BASE"}
+
+
+DEFAULT_RV = (3.2, 2.3, 4.3)
+SWEEP = [
+    {},
+    {"rvt": 0.3},  # the CLI's RV wall
+    *[
+        {key: value}
+        for key, value in [
+            ("off", 0.8),
+            ("off", 1.2),
+            ("rvt", 0.32),
+            ("rvt", 0.48),
+            ("lvt", 0.4),
+            ("lvt", 0.6),
+            ("base", 0.0),
+            ("base", 2.0),
+        ]
+    ],
+    *[
+        {"rv": tuple(x * f if i == j else x for i, x in enumerate(DEFAULT_RV))}
+        for j in range(3)
+        for f in (0.8, 1.2)
+        if (j, f) not in ((1, 1.2), (2, 1.2))
+    ],
+]
+# Shapes of the sweep outside the layout's topology: they raise, and are not meshed
+WRAPS = "the RV's outer wall wraps around the LV: the LV epicardium is left in two pieces"
+TOPOLOGY_LIMITS = [
+    pytest.param(
+        {"lv": (2.2, 1.9, 4.5)},
+        id="lv-y-1.9",
+        marks=pytest.mark.xfail(raises=ValueError, strict=True, reason=WRAPS),
+    ),
+    pytest.param(
+        {"rv": (3.2, 2.76, 4.3)},
+        id="rv-y-x1.2",
+        marks=pytest.mark.xfail(raises=ValueError, strict=True, reason=WRAPS),
+    ),
+    pytest.param(
+        {"rv": (3.2, 2.3, 5.16)},
+        id="rv-z-x1.2",
+        marks=pytest.mark.xfail(
+            raises=ValueError, strict=True, reason="the RV's outer wall reaches under the LV apex"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("over", SWEEP + TOPOLOGY_LIMITS, ids=str)
+def test_biv_surface_blocks_sweep(over):
+    assert scaled_jacobians(build(over=over)).min() >= 0.2
