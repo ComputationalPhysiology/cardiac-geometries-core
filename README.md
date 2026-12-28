@@ -81,6 +81,8 @@ for making idealised cardiac meshes. It
   boundary triangle has one), the bounding box, the element count and quality;
 - knows the common pitfalls (Python and `geo` defaults that differ and imply different units, the
   long axis along x for the LV and z for the BiV, surfaces a slab in a bath leaves unmarked);
+- points to the skills of the related packages (cardiac-geometriesx, ukb-atlas, fenicsx-ldrb,
+  cardiac-coordinates and fenicsx-warp) when the task moves there;
 - never installs anything without asking.
 
 Describe what you want, for example
