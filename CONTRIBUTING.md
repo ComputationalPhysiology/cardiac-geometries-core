@@ -13,6 +13,11 @@ quotes are what the package produces.
 
 When you change the package:
 
+- **when you add a feature, describe it in the skill in the same pull request**: a choice in
+  `SKILL.md`, the details in the reference file it belongs to, and pitfalls in `gotchas.md`. The
+  test cannot tell that a new feature is missing, so that part is up to you and the reviewer;
+- when a change affects how the packages work together, check the "Related skills" section here and
+  in the related repositories;
 - run `python -m pytest tests/test_agent_skill.py` and update the skill where it fails (when a
   gotcha the test checks is fixed, say in the skill which release fixed it);
 - when a change moves a number in a `<!-- verified: ... -->` comment that the test does not

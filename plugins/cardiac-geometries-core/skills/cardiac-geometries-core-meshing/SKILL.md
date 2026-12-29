@@ -171,12 +171,24 @@ about 8 times with each halving ([meshes.md](meshes.md)).
 
 ## Related skills
 
-- **cardiac-geometries** (cardiac-geometriesx): if it is available, use it for dolfinx meshes,
-  fibres, AHA segments and patient geometries; otherwise see
-  https://github.com/ComputationalPhysiology/cardiac-geometriesx.
-- **ldrb-fibers** (fenicsx-ldrb): fibre fields on a dolfinx mesh made from these geometries.
-- **beat-simulation** and **pulse-simulation**: electrophysiology and mechanics on dolfinx meshes,
-  which they usually get through cardiac-geometriesx.
+These packages are made to work together, and each has a skill of its own. Hand over to it when the
+task moves there.
+
+| Skill | Repository | Use it when |
+|---|---|---|
+| **cardiac-geometries** | `ComputationalPhysiology/cardiac-geometriesx` | the task needs a dolfinx mesh with markers, fibers, regions or coordinates in one file; the place to start when several packages are involved |
+| **ldrb-fibers** | `finsberg/fenicsx-ldrb` | fibers are needed on a dolfinx mesh that already exists, or with control over the method and all angles |
+| **ukb-atlas-meshing** | `ComputationalPhysiology/ukb-atlas` | an anatomical heart from the UK Biobank atlas is wanted as surfaces, a `.msh` file or corresponding points, without dolfinx |
+| **mesh-warping** | `ComputationalPhysiology/fenicsx-warp` | many shapes with the same mesh topology are wanted, or an extreme shape cannot be meshed directly |
+| **ventricular-coordinates** | `ComputationalPhysiology/cardiac-coordinates` | apicobasal, transmural or rotational coordinates, or AHA and RV regions, are needed on a BiV or LV mesh |
+
+If a skill is not installed, offer the user its install command,
+`npx skills add REPOSITORY --skill SKILL`, or read it at
+`https://raw.githubusercontent.com/REPOSITORY/main/plugins/PACKAGE/skills/SKILL/SKILL.md`, where
+`PACKAGE` is the last part of `REPOSITORY`.
+
+For simulations on dolfinx meshes, `finsberg/fenicsx-beat` has the skill **beat-simulation**
+(electrophysiology).
 
 ## Ground rules
 
