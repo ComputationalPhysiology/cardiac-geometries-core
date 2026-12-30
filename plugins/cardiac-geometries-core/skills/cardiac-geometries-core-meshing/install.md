@@ -44,12 +44,12 @@ The package's image has gmsh and the `geo` command as its entry point:
 docker run --rm -v "$PWD":/home/shared -w /home/shared ghcr.io/computationalphysiology/cardiac-geometries-core:latest lv-ellipsoid lv.msh
 ```
 
-For Python inside the image, override the entry point (`--entrypoint python3`). The image builds gmsh
-4.15.2 from source. dolfinx's images also include gmsh built from source with OpenCASCADE (dolfinx's
+For Python inside the image, override the entry point (`--entrypoint python3`). The image is based
+on dolfinx's `stable` image and uses its gmsh. dolfinx's images include gmsh built from source with OpenCASCADE (dolfinx's
 `docker/Dockerfile.test-env` is a reference recipe: OpenCASCADE built first, then gmsh with
 `-DENABLE_OCC_CAF=1 -DENABLE_OPENMP=1 -DENABLE_FLTK=1`), so `pip install cardiac-geometries-core` in a
 dolfinx container uses that gmsh.
-<!-- verified (read, not run: no docker here): the repository's Dockerfile (ENTRYPOINT ["geo"], GMSH_VERSION=4_15_2) and README; dolfinx main docker/Dockerfile.test-env (GMSH_VERSION=4_15_2, OCCT_VERSION=7_9_3, cmake flags quoted); this environment is a dolfinx 0.11 image whose gmsh 4.15.2 build options include OpenCASCADE -->
+<!-- verified (read, not run: no docker here): the repository's Dockerfile (FROM dolfinx:stable, ENTRYPOINT ["geo"]) and README; dolfinx main docker/Dockerfile.test-env (GMSH_VERSION=4_15_2, OCCT_VERSION=7_9_3, cmake flags quoted); this environment is a dolfinx 0.11 image whose gmsh 4.15.2 build options include OpenCASCADE -->
 
 ## gmsh versions
 
